@@ -12,12 +12,8 @@ import { specDirectory } from "../tools/iana-artifact.mjs";
  * `node tools/divergences.mjs --write` WRITES `DIVERGENCES.md` ONLY FROM A RUN WITH NO PROBLEMS.
  *
  * It used to write first and report afterwards, so a `--write` that failed still rewrote the tracked
- * file. The case that mattered is `npm pack` without the sibling spec: `prepack` runs this tool, the
- * spec's `java-surface-amendments.json` is missing, and the declined-API table came out empty in a
- * file the repository tracks, while the pack itself failed (found by the 2026-09-23 pre-push review).
- * Nothing else runs the tool without the spec (`verify`, CI's packed job and `publish.yml` all have
- * it), so without this file the fix could be reverted with every gate green, which the second
- * review measured.
+ * file. With the sibling spec absent, a partial report would omit the declined-API table.
+ * Packing uses the tracked document. Regenerating it requires the complete reference sources.
  *
  * The tool runs on a COPY of the package, so a regression cannot rewrite this repository's own
  * file. The copy is checked twice: with no spec it must fail and leave the document byte-identical,
@@ -31,7 +27,7 @@ const workspace = mkdtempSync(join(tmpdir(), "lokalized-divergences-write-"));
 after(() => rmSync(workspace, { recursive: true, force: true }));
 
 const copy = join(workspace, "lokalized-js");
-for (const entry of ["src", "tools", "measurements", "DIVERGENCES.md", "package.json"])
+for (const entry of ["src", "tools", "measurements", "test/fixtures", "DIVERGENCES.md", "package.json"])
   cpSync(join(root, entry), join(copy, entry), { recursive: true });
 const original = readFileSync(join(copy, "DIVERGENCES.md"));
 

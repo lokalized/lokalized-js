@@ -14,10 +14,39 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createStrings } from "../src/core/index.js";
+import { chooseLocaleForPreferredLanguages, createStrings } from "../src/core/index.js";
+import { createLocaleMatcher } from "../src/negotiate/index.js";
 
 /** Two catalogs of one language, neither matching a bare `en` request exactly, so the tiebreaker decides. */
 const CATALOGS = { "en-US": { "K": "from-US" }, "en-GB": { "K": "from-GB" } };
+
+test("only complete permutations of supported locales are accepted as explicit orders", () => {
+  const config = { fallbackLocale: "fr", supportedLocales: ["en-GB", "en-US", "fr"] };
+  const doors = [
+    orders => createLocaleMatcher({ ...config, tiebreakerLocalesByLanguageCode: orders }),
+    orders => chooseLocaleForPreferredLanguages({ ...config, tiebreakerLocalesByLanguageCode: orders }, []),
+    orders => createStrings({ fallbackLocale: "fr", localeSupplier: () => "fr",
+      localizedStringSupplier: () => ({ fr: {}, ...CATALOGS }), tiebreakerLocalesByLanguageCode: orders }),
+  ];
+  for (const configure of doors) {
+    assert.throws(() => configure({ en: ["en-GB", "en-gb"] }), /Duplicate tiebreaker locale 'en-GB'/);
+    assert.throws(() => configure({ en: ["en-US"] }), /missing: \[en-GB\]; unrelated: \[\]/);
+    assert.throws(() => configure({ en: ["en-US", "en-GB", "fr"] }), /missing: \[\]; unrelated: \[fr\]/);
+    assert.throws(() => configure({ es: ["es"] }), /language code 'es' has no localized strings locales/);
+    assert.throws(() => configure({ en: [] }), /missing: \[en-GB, en-US\]/);
+  }
+});
+
+test("standalone matching allows omitted language orders and applies supplied normalized orders", () => {
+  const config = { fallbackLocale: "en-US", supportedLocales: ["en-GB", "en-US", "fr"] };
+  for (const orders of [undefined, {}, { fr: ["fr"] }, { eng: ["en-gb", "en-us"] }]) {
+    const configuration = { ...config, tiebreakerLocalesByLanguageCode: orders };
+    const expected = orders && "eng" in orders ? "en-GB" : "en-US";
+    assert.equal(createLocaleMatcher(configuration).bestMatchFor("en"), expected);
+    assert.equal(chooseLocaleForPreferredLanguages(configuration, ["en"]), expected);
+  }
+  assert.throws(() => served(undefined), /must specify tiebreaker locales/);
+});
 
 const served = (tiebreakerLocalesByLanguageCode) =>
   createStrings({ fallbackLocale: "en-US", localeSupplier: () => "en", localizedStringSupplier: () => (CATALOGS), tiebreakerLocalesByLanguageCode })

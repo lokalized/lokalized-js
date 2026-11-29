@@ -1,0 +1,52 @@
+{
+  "browser-chooser.collision.zh-cmn-solvers-diverge.ranges": [
+    ["match.languageRange", "zh-cmn", "cmn"],
+    ["match.locale", "zh", "cmn"],
+    ["match.matchType", "CANONICAL", "EXACT"]
+  ],
+  "browser-chooser.collision.zh-guoyu-solvers-diverge.ranges": [
+    ["match.languageRange", "zh-guoyu", "cmn"],
+    ["match.locale", "zh", "cmn"],
+    ["match.matchType", "CANONICAL", "EXACT"]
+  ],
+  "browser-chooser.conflict.sgn-no-solvers-diverge.ranges": [
+    ["match.languageRange", "sgn-no", "nsl"],
+    ["match.locale", "nsi", "nsl"],
+    ["match.matchType", "CANONICAL", "EXACT"]
+  ],
+  "ingress-matrix-java.extlang.matchfor-ranges-zh-cmn": [
+    ["match.languageRange", "zh-cmn", "cmn"],
+    ["match.locale", "zh", "cmn"],
+    ["match.matchType", "CANONICAL", "EXACT"]
+  ],
+  "ingress-matrix-java.extlang.zh-cmn-locale-supplier-match-ranges": [
+    ["result.attemptedLocales.0", "zh", "cmn"],
+    ["result.localeMatchResult.languageRange", "zh", "cmn"],
+    ["result.localeMatchResult.locale", "zh", "cmn"],
+    ["result.localeMatchResult.requestedLanguageRanges.0.range", "zh", "cmn"],
+    ["result.lookupLocale", "zh", "cmn"],
+    ["result.resolvedLocale", "zh", "cmn"],
+    ["result.translation", "zh", "cmn"],
+    ["supplierCalls.0.returnedLocale", "zh", "cmn"]
+  ],
+  "ingress-matrix-java.extlang.zh-cmn-match-supplier-match-ranges": [
+    ["result.attemptedLocales.0", "zh", "cmn"],
+    ["result.localeMatchResult.languageRange", "zh-cmn", "cmn"],
+    ["result.localeMatchResult.locale", "zh", "cmn"],
+    ["result.localeMatchResult.matchType", "CANONICAL", "EXACT"],
+    ["result.lookupLocale", "zh", "cmn"],
+    ["result.resolvedLocale", "zh", "cmn"],
+    ["result.translation", "zh", "cmn"],
+    ["supplierCalls.0.returnedLocale", "zh", "cmn"],
+    ["supplierCalls.0.returnedMatchType", "CANONICAL", "EXACT"]
+  ],
+  "ingress-matrix-java.extlang.zh-cmn-per-call-language-ranges": [
+    ["result.attemptedLocales.0", "zh", "cmn"],
+    ["result.localeMatchResult.languageRange", "zh-cmn", "cmn"],
+    ["result.localeMatchResult.locale", "zh", "cmn"],
+    ["result.localeMatchResult.matchType", "CANONICAL", "EXACT"],
+    ["result.lookupLocale", "zh", "cmn"],
+    ["result.resolvedLocale", "zh", "cmn"],
+    ["result.translation", "zh", "cmn"]
+  ]
+}

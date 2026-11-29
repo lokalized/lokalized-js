@@ -129,7 +129,8 @@ const MINIMUM_ASSERTIONS = 305;
 // `test/browser-global.test.js` extracts it from this README and runs it against a real build of
 // `dist/browser/lokalized.global.js` in a browser-shaped sandbox.
 // The README's plain-script page is also executed by test/browser-global.test.js.
-const MAXIMUM_UNMARKED = 4;
+// The guide's esbuild recipe runs in test/compiled-browser.test.js against real compiled assets.
+const MAXIMUM_UNMARKED = 5;
 if (groups.size < MINIMUM_GROUPS)
   problems.push(`${groups.size} executed group(s), and this README had ${MINIMUM_GROUPS}. A sample ` +
     `stopped being executed; if that was deliberate, lower MINIMUM_GROUPS and say why`);

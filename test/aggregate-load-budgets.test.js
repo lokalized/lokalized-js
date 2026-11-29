@@ -56,7 +56,7 @@ import { catalogIdentityInputFor } from "../src/load/identity.js";
 import { computeCatalogIdentity } from "../src/load/index.js";
 import { createStringsManifestFromDirectory } from "../src/node/index.js";
 import { loadEntireManifest, loadStrings } from "../src/load/fetch-loader.js";
-import { loadEntireManifestFromFiles } from "../src/node/file-loader.js";
+import { loadEntireManifestFromFiles, loadStringsFromFiles } from "../src/node/file-loader.js";
 import { readStringsFromDirectory } from "../src/node/directory.js";
 import { sha256Hex } from "../src/internal/sha256.js";
 import { BUILD_IDENTITY } from "../tools/test-support/build-identity.js";
@@ -106,6 +106,43 @@ const warner = (/** @type {string} */ key) => JSON.stringify({
 });
 
 const oneNode = (/** @type {string} */ text) => JSON.stringify({ Key: text });
+
+test("concurrent loads retain the limits in effect when each load started", async () => {
+  const bodies = { en: oneNode("Hello"), fr: oneNode("Bonjour") };
+  const manifest = manifestOver(bodies);
+  const limits = { maximumTranslationNodes: 2 };
+  const options = { fetch: transportOver(bodies), limits };
+  const first = loadEntireManifest(manifest, options);
+  limits.maximumTranslationNodes = 1;
+  const [loaded] = await Promise.all([
+    first,
+    assert.rejects(loadEntireManifest(manifest, options), /aggregate loading limit/),
+  ]);
+  assert.equal(loaded.complete, true);
+  assert.equal(loaded.loadingLimits.maximumTranslationNodes, 2);
+});
+
+test("a subset load retains the caller's manifest file limit when returning the full locale configuration", async () => {
+  const tags = ["en", ...Array.from({ length: 256 }, (_, i) => `x-${i}`)];
+  const body = oneNode("Hello");
+  const manifest = manifestOver(Object.fromEntries(tags.map((tag) => [tag, body])));
+  const local = { ...manifest, baseUrl: "file:///catalogs/" };
+  const limits = { maximumLocalizedStringsFiles: 300 };
+  const reads = [];
+  const network = await loadStrings(manifest, "en", {
+    limits, fetch: async (url) => { reads.push(String(url)); return new Response(body); },
+  });
+  const file = await loadStringsFromFiles(local, "en", {
+    limits, readFile: async (url) => { reads.push(url); return utf8.encode(body); },
+  });
+  assert.deepEqual(reads, ["https://cdn.example/v1/en.json", "file:///catalogs/en.json"]);
+  for (const loaded of [network, file]) {
+    assert.deepEqual(Object.keys(loaded.catalogs), ["en"]);
+    assert.deepEqual(loaded.manifestLocaleConfiguration.supportedLocales, tags.slice().sort());
+    assert.equal(loaded.loadingLimits.maximumLocalizedStringsFiles, 300);
+  }
+  await assert.rejects(loadStrings(manifest, "en"), /exceeds the maximum of 256/);
+});
 
 /** @param {Promise<unknown>} promise */
 const refusal = (promise) => promise.then(() => null, (/** @type {any} */ thrown) => thrown);

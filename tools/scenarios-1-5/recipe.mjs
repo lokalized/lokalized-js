@@ -77,7 +77,7 @@ export const COMMON = Object.freeze({
   owner: "M7",
   freezeDeadline: "M2 exit (plan 9.2:2814-2817); MISSED — first frozen 2026-09-25, scenario 6's precedent",
   repeatedAt: "M-R",
-  packRecipe: "npm pack of the working tree, whose prepack runs types, build:browser --write and divergences --write",
+  packRecipe: "npm pack of the working tree, whose prepack generates types and the browser distribution",
   artifactIdentity: "the tarball's sha256, its dist/browser/build-manifest.json's sha256 and the build's dataFingerprint " +
     "and ianaDataFingerprint, recorded per run: a new digest is a new RUN of the same scenario, never a new scenario",
   runtime: Object.freeze({
@@ -206,9 +206,10 @@ export const ENTRIES = Object.freeze({
  */
 // Revision 3 (2026-09-30): align construction and fixture keys with the shared API vocabulary
 // Revision 4 (2026-09-30): supply catalogs once during construction, matching Java
+// Revision 5 packs the tracked divergence report, so consumers can pack a standalone source checkout.
 export const RECIPES = Object.freeze({
   1: Object.freeze({
-    revision: 4, title: "self-contained no-build browser root", input: "raw", fixture: "base",
+    revision: 5, title: "self-contained no-build browser root", input: "raw", fixture: "base",
     variants: Object.freeze([
       Object.freeze({ label: "root module", form: "no-build", files: Object.freeze(["lokalized.js"]) }),
     ]),
@@ -216,13 +217,13 @@ export const RECIPES = Object.freeze({
     mustNotReach: Object.freeze([OPTIONAL_DATA.ordinal, OPTIONAL_DATA.ranges, OPTIONAL_DATA.fullRange]),
   }),
   2: Object.freeze({
-    revision: 4, title: "bundler import of `lokalized`", input: "raw", fixture: "base",
+    revision: 5, title: "bundler import of `lokalized`", input: "raw", fixture: "base",
     variants: Object.freeze([Object.freeze({ label: "esbuild", form: "bundler", entry: "root" })]),
     mustReach: Object.freeze(["src/index.js"]),
     mustNotReach: Object.freeze([OPTIONAL_DATA.ordinal, OPTIONAL_DATA.ranges, OPTIONAL_DATA.fullRange]),
   }),
   3: Object.freeze({
-    revision: 4, title: "`lokalized/core` with an already parsed catalog", input: "parsed", fixture: "base",
+    revision: 5, title: "`lokalized/core` with an already parsed catalog", input: "parsed", fixture: "base",
     variants: Object.freeze([
       Object.freeze({ label: "esbuild", form: "bundler", entry: "core" }),
       Object.freeze({ label: "no-build core.js", form: "no-build", files: Object.freeze(["core.js"]) }),
@@ -231,7 +232,7 @@ export const RECIPES = Object.freeze({
     mustNotReach: Object.freeze(["src/index.js", OPTIONAL_DATA.ordinal, OPTIONAL_DATA.ranges, OPTIONAL_DATA.fullRange]),
   }),
   4: Object.freeze({
-    revision: 4, title: "root plus ordinal data", input: "raw", fixture: "ordinal",
+    revision: 5, title: "root plus ordinal data", input: "raw", fixture: "ordinal",
     variants: Object.freeze([
       Object.freeze({ label: "esbuild", form: "bundler", entry: "ordinal" }),
       Object.freeze({ label: "no-build core.js + data/ordinal.js", form: "no-build",
@@ -242,7 +243,7 @@ export const RECIPES = Object.freeze({
     mustNotReach: Object.freeze([OPTIONAL_DATA.ranges, OPTIONAL_DATA.fullRange]),
   }),
   5: Object.freeze({
-    revision: 4, title: "root plus range data", input: "raw", fixture: "ranges",
+    revision: 5, title: "root plus range data", input: "raw", fixture: "ranges",
     variants: Object.freeze([
       Object.freeze({ label: "esbuild", form: "bundler", entry: "ranges" }),
       Object.freeze({ label: "no-build core.js + data/ranges.js", form: "no-build",
@@ -318,29 +319,30 @@ export function currentDigests() {
 
 /** @type {Readonly<Record<string, Readonly<Record<number, string>>>>} */
 export const RECIPE_DIGESTS = Object.freeze({
-  1: Object.freeze({ 1: "3f41582f933a4dc821e99eb9782fc5c5c355981cc182efa097a581ab455e4c1f", 2: "5cd78517b2c845256503d92415771f2fa592732e62574604567ad15d9cee42f0" , 3: "86e7e63404a3a358d11f374fe40a9d3d95e641dbf9526af9ebed582833b42b5e" , 4: "a51259ceb1f9ded550669cdbaebedbfe5beec0bffb2ae580ab518c88bf4fb555"  }),
-  2: Object.freeze({ 1: "7f5af5b3153a0e66820a91d0ecaff0e7d92295b89910053f58fb702d5e8631af", 2: "874ca02b665610ed39571cf2392691cdaee84bffb1b94b45db1ce4a6d9509fa1" , 3: "f1ec3086c38b6603cea1e9e29d8e910e380f2fe4b7af08474e0fe8f4623300fe" , 4: "1b9e6c1b81e102d304d682449ffcb30d15d66ed1d78bd98b7c014aaf9c52c38c"  }),
-  3: Object.freeze({ 1: "8eafa50ef953b5a72ca5bb0b8fc78a88f041ba3a2b0558850105ce2e98bce90f", 2: "035e756c33bf208e665fb590008730ef8aa8ceb818cf54eee28ddee448385ad8" , 3: "fb5cfef92faf1f75428933c50b2c731b0ea00312cca6c6fd85afae097fc5bdde" , 4: "cfc328fc23346bf5b7ba2074c871ec0d827eb5eb4221f9388f1f713e0f8e19bb"  }),
-  4: Object.freeze({ 1: "b6a8322ff7e302268843ec8bd7a11742d0509664892eca7702db859911787df1", 2: "1427000796f584de2a21a543184662ddf97434ccd1a3156e3035b3ab0632a6f2" , 3: "b9b3fc6faadf098b2229ded0891a660eb4c23158776b0e2fb2f0ced8671cbddb" , 4: "dc875adaab0eda678e09711cb4853ad58c99e5ccadbcec27f8a3652c7024173c"  }),
-  5: Object.freeze({ 1: "5b19e25e2408d242b82e04b4a3db5f0ff4e78eb6a8ab4e293105f3a7aa3cf03f", 2: "5149c26b1d140f6589e2dfc50235583da5005a79cb8f533d85aff2459f3ac416" , 3: "a641562d96dfedd2c25d05a49916332ef5eacaf8b6b3f492c0233821f3cc92bc" , 4: "4d3d0b3ec32dd9fe823ab7e249e0186e5225d607b3aa3b3ea892dcc2696868bb"  }),
+  1: Object.freeze({ 1: "3f41582f933a4dc821e99eb9782fc5c5c355981cc182efa097a581ab455e4c1f", 2: "5cd78517b2c845256503d92415771f2fa592732e62574604567ad15d9cee42f0" , 3: "86e7e63404a3a358d11f374fe40a9d3d95e641dbf9526af9ebed582833b42b5e" , 4: "a51259ceb1f9ded550669cdbaebedbfe5beec0bffb2ae580ab518c88bf4fb555", 5: "fe0364bb8385156c8311b2ea27fe4bd24ac817cddbd321c48686d77afb592dab" }),
+  2: Object.freeze({ 1: "7f5af5b3153a0e66820a91d0ecaff0e7d92295b89910053f58fb702d5e8631af", 2: "874ca02b665610ed39571cf2392691cdaee84bffb1b94b45db1ce4a6d9509fa1" , 3: "f1ec3086c38b6603cea1e9e29d8e910e380f2fe4b7af08474e0fe8f4623300fe" , 4: "1b9e6c1b81e102d304d682449ffcb30d15d66ed1d78bd98b7c014aaf9c52c38c", 5: "a43f14365cfaa92e0655aa1e4fc5a1035ba8df86387c5d511b68d2f251d536da" }),
+  3: Object.freeze({ 1: "8eafa50ef953b5a72ca5bb0b8fc78a88f041ba3a2b0558850105ce2e98bce90f", 2: "035e756c33bf208e665fb590008730ef8aa8ceb818cf54eee28ddee448385ad8" , 3: "fb5cfef92faf1f75428933c50b2c731b0ea00312cca6c6fd85afae097fc5bdde" , 4: "cfc328fc23346bf5b7ba2074c871ec0d827eb5eb4221f9388f1f713e0f8e19bb", 5: "49e58e1e93d4a549b0c47850216d735c7e4f10086290648e0de5faa91b1034e9" }),
+  4: Object.freeze({ 1: "b6a8322ff7e302268843ec8bd7a11742d0509664892eca7702db859911787df1", 2: "1427000796f584de2a21a543184662ddf97434ccd1a3156e3035b3ab0632a6f2" , 3: "b9b3fc6faadf098b2229ded0891a660eb4c23158776b0e2fb2f0ced8671cbddb" , 4: "dc875adaab0eda678e09711cb4853ad58c99e5ccadbcec27f8a3652c7024173c", 5: "6bfbcbd36f64bb7ed2a31176ca91ad0d652f152779abf392d66180b034e1f2d2" }),
+  5: Object.freeze({ 1: "5b19e25e2408d242b82e04b4a3db5f0ff4e78eb6a8ab4e293105f3a7aa3cf03f", 2: "5149c26b1d140f6589e2dfc50235583da5005a79cb8f533d85aff2459f3ac416" , 3: "a641562d96dfedd2c25d05a49916332ef5eacaf8b6b3f492c0233821f3cc92bc" , 4: "4d3d0b3ec32dd9fe823ab7e249e0186e5225d607b3aa3b3ea892dcc2696868bb", 5: "5aa5fce7933c07b2292f8b040baf9d69877794a97d5d98fdd6f2c5fddb4f909c" }),
 });
 
 /** @type {Readonly<Record<string, Readonly<Record<number, string>>>>} */
 export const FIXTURE_DIGESTS = Object.freeze({
-  1: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c"  }),
-  2: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c"  }),
-  3: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c"  }),
-  4: Object.freeze({ 1: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c", 2: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c" , 3: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c" , 4: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c"  }),
-  5: Object.freeze({ 1: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4", 2: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4" , 3: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4" , 4: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4"  }),
+  1: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c", 5: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" }),
+  2: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c", 5: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" }),
+  3: Object.freeze({ 1: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55", 2: "879413e921644b0372133b1fb8b64eab67bdb0771c146f140bde99b96c4e5d55" , 3: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" , 4: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c", 5: "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c" }),
+  4: Object.freeze({ 1: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c", 2: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c" , 3: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c" , 4: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c", 5: "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c" }),
+  5: Object.freeze({ 1: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4", 2: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4" , 3: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4" , 4: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4", 5: "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4" }),
 });
 
-export const SUITE_REVISION = 4;
+export const SUITE_REVISION = 5;
 /** @type {Readonly<Record<number, string>>} */
 export const SUITE_DIGESTS = Object.freeze({
   1: "4894b2608203bb6b17dc91cc26140ab2a002e3c83ff87d8bfabe7563b23914db",
   2: "805751baba31376f00c2d224797d4afbfea357c4f5e7ead0e252f6f1dd6bbeb5",
   3: "87bf84f9199081bc2b79dd8ebead17a81df620e65e1494e5c9a55ba55e6e7e25",
   4: "b39974d5a44f9e9d979c7af6550d21c3394005b2156fd85b3d4142544988a1e6",
+  5: "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def",
 });
 
 /**
@@ -365,4 +367,4 @@ export const HISTORY_ORIGIN_SHA256 = "f4c6a3d54ea213823931e84b4f40115fa95305c391
  * along with the figures it vouches for passes (`newestEntryProblems` in `check.mjs`).
  * @type {Readonly<{ index: number, sha256: string }> | undefined}
  */
-export const HISTORY_NEWEST_ENTRY = Object.freeze({ index: 8, sha256: "320232a3b986892706f71ce0195b5e5bdc23f53bc9b40f76732f8d3f7c954cf5" });
+export const HISTORY_NEWEST_ENTRY = Object.freeze({ index: 13, sha256: "6ed64960e9d8938020e9462e1c7c9afd6b8aca83152ed865a9574ba1b5d1b9ba" });

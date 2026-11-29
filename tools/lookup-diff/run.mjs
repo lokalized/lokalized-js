@@ -304,13 +304,17 @@
  * the run exits 1 printing both STALE lines on `0 java / 0 js row(s) recorded at least one call`.
  * Silencing one side alone is caught twice over, as an asymmetry and as 274,136 differing walks.
  */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createStrings } from "../../src/core/index.js";
+import { createStrings, forLocale, forLocaleMatch } from "../../src/core/index.js";
+import { createLocaleMatcher, parseLanguageRanges } from "../../src/negotiate/index.js";
+import { aliasProfileSha256, changedFallbackCases, fallbackProfile, fallbackProfileSha256, selectionProfileSha256, historicalSelection } from "./fallback-order.mjs";
 import { normalizeTag } from "../../src/internal/locale.js";
 import { oracleJar } from "../oracle-jar.mjs";
 
@@ -1436,13 +1440,17 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
 
   /** @type {string[]} */
   const request = [];
+  const encodeCatalogs = (catalogs) => Object.entries(catalogs)
+    .map(([tag, catalog]) => `${tag}::${base64(JSON.stringify(catalog))}`).join(";;");
+  const encodeTiebreakers = (tiebreakers) => Object.entries(tiebreakers)
+    .map(([code, list]) => `${code}=${list.join("|")}`).join(",,");
+  for (const row of fallbackProfile.cases) {
+    request.push(["F", row.id, base64(row.requestedLocale), row.fallbackLocale,
+      encodeTiebreakers(row.tiebreakerLocalesByLanguageCode), encodeCatalogs(row.catalogs), fallbackProfile.key].join("\t"));
+  }
   for (const set of CATALOG_SETS) {
-    const catalogSpec = Object.entries(set.localizedStringSupplier())
-      .map(([tag, catalog]) => `${tag}::${base64(JSON.stringify(catalog))}`)
-      .join(";;");
-    const tiebreakerSpec = set.tiebreakerLocalesByLanguageCode === null
-      ? "-"
-      : Object.entries(set.tiebreakerLocalesByLanguageCode).map(([code, list]) => `${code}=${list.join("|")}`).join(",,");
+    const catalogSpec = encodeCatalogs(set.localizedStringSupplier());
+    const tiebreakerSpec = set.tiebreakerLocalesByLanguageCode === null ? "-" : encodeTiebreakers(set.tiebreakerLocalesByLanguageCode);
     request.push([
       "S", set.name, set.fallback, set.instance, tiebreakerSpec,
       set.throwOnFailure === true ? "throw" : "-", catalogSpec,
@@ -1465,6 +1473,7 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   const javaRows = new Map();
   /** @type {Map<string, {built: boolean, errorClass: string, message: string}>} */
   const javaConstruction = new Map();
+  const javaFallback = new Map();
 
   // A tag may contain anything the transport survived — a space, a comma, an astral character — so
   // the composite key is built with a separator no tag can carry rather than with punctuation that
@@ -1474,6 +1483,12 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   for (const line of run.stdout.split("\n")) {
     if (!line) continue;
     const fields = line.split("\t");
+    if (fields[0] === "F") {
+      assert.equal(fields.length, 5, "expected fallback profile ID, match, direct and ranged results");
+      assert.ok(!javaFallback.has(fields[1]), `duplicate profile case: ${fields[1]}`);
+      javaFallback.set(fields[1], fields.slice(2));
+      continue;
+    }
     // THE TOTAL COLUMN COUNT, WHICH THE ARITY GATE BELOW CANNOT SEE — and the gap was measured
     // rather than suspected. S33 recorded the hazard for the three positional-TSV differentials in
     // one sentence ("a COLUMN added on the Java side and never unpacked is invisible") and named a
@@ -1546,6 +1561,28 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
    */
 
   /** @type {Row[]} */
+  assert.equal(javaFallback.size, fallbackProfile.cases.length);
+  for (const row of fallbackProfile.cases) {
+    const prior = historicalSelection(row);
+    assert.deepEqual(javaFallback.get(row.id), [prior.negotiated, prior.direct, prior.header ?? prior.negotiated], row.id);
+    const strings = createStrings({
+      fallbackLocale: row.fallbackLocale,
+      localeSupplier: () => row.requestedLocale,
+      localizedStringSupplier: () => row.catalogs,
+      tiebreakerLocalesByLanguageCode: row.tiebreakerLocalesByLanguageCode,
+    });
+    const matcher = createLocaleMatcher(strings.getLocaleConfiguration());
+    const negotiated = matcher.matchForLanguageRanges(parseLanguageRanges(row.requestedLocale));
+    assert.equal(matcher.matchFor(row.requestedLocale).locale, row.expected.matchedLocale, row.id);
+    assert.equal(negotiated.locale, row.expected.matchedLocale, row.id);
+    for (const options of [forLocale(row.requestedLocale), forLocaleMatch(negotiated)]) {
+      const result = strings.getResult(fallbackProfile.key, undefined, options);
+      assert.equal(result.resolvedLocale, row.expected.matchedLocale, row.id);
+      assert.equal(result.translation, row.expected.translation, row.id);
+    }
+  }
+
+
   const unexplained = [];
   /** @type {Row[]} */
   const illFormedAccepted = [];
@@ -1595,6 +1632,28 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   // one exists.
   let lookupMatchesCompared = 0;
 
+  // The 3.1.3 structural preference moves en-US-POSIX ahead of en-US in these fully
+  // exhausted walks. Pin every old/new field to independent runs of LookupDiff on both JARs.
+  const posixRequests = new Set(["en-x-lvariant-POSIX", "en-x-lvariant-posix", "EN-X-LVARIANT-POSIX",
+    "en-ZZ-POSIX", "EN-ZZ-POSIX", "en-zz-posix"]);
+  const historicalWalks = [];
+  const currentWalks = [];
+  function matchesCorrectedWalk(row) {
+    if (!["en-ladder", "en-ladder-throwing"].includes(row.set) || !posixRequests.has(row.tag) ||
+        row.key !== "Absent" || !["per-call", "ambient"].includes(row.ingress)) return false;
+    const current = [...row.java];
+    current[3] = current[3].replace("en-US,en-US-POSIX", "en-US-POSIX,en-US");
+    current[TRACE_FIELD] = current[TRACE_FIELD]
+      .replace("en-US|-;P|MISSING_TRANSLATION|en-US-POSIX|-", "en-US-POSIX|-;P|MISSING_TRANSLATION|en-US|-")
+      .replace("en-US~en-US-POSIX", "en-US-POSIX~en-US");
+    if (!agreeOnOutcome(current, row.js) || !traceAgrees(current[TRACE_FIELD], row.js[TRACE_FIELD]) ||
+        !matchAgrees(current[MATCH_FIELD], row.js[MATCH_FIELD])) return false;
+    const id = [row.set, row.tag, row.ingress, row.key];
+    historicalWalks.push(JSON.stringify([...id, row.java]));
+    currentWalks.push(JSON.stringify([...id, current]));
+    return true;
+  }
+
   /**
    * Compare one row and file it. Returns whether the two sides fully agree.
    *
@@ -1625,7 +1684,7 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
     if (!tracesAgree) {
       traceDisagreed++;
       if (outcomeAgrees) traceOnlyDisagreed++;
-      unexplained.push(row);
+      if (!matchesCorrectedWalk(row)) unexplained.push(row);
       return false;
     }
 
@@ -1817,7 +1876,16 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
     }
   }
 
-  const explained = [...consumed.values()].reduce((total, rows) => total + rows.length, 0);
+  const walkDigest = (rows) => createHash("sha256").update(rows.sort().join("\n")).digest("hex");
+  assert.equal(historicalWalks.length, 24, "historical structural-order trace inventory");
+  assert.equal(walkDigest(historicalWalks), "291953516d373d95a5901beba3dd57baa5e43ee7746ca1fa2c246cf20dc36e60", "Java 3.1.0 walks");
+  assert.equal(walkDigest(currentWalks), "71ea0c2cb6a9fe27fc215a0e1ff187c8f4f140de78c1813e841fb3d4dafeaa12", "Java 3.1.3 walks");
+  console.log(`##diff-facts ${JSON.stringify({
+    fallbackProfileSha256, selectionProfileSha256, aliasProfileSha256,
+    exercised: { fallbackProfileCases: javaFallback.size, historicalFallbackDifferences: changedFallbackCases.length, correctedWalks: historicalWalks.length },
+  })}`);
+
+  const explained = historicalWalks.length + [...consumed.values()].reduce((total, rows) => total + rows.length, 0);
   const stale = KNOWN_DIVERGENCES.filter((rule) => /** @type {Row[]} */ (consumed.get(rule.id)).length === 0);
   const defective = OPEN_PORT_DEFECTS.filter(
     (defect) => /** @type {Row[]} */ (consumed.get(defect.id)).length > 0,
@@ -1846,8 +1914,7 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   console.log(
     `the CALL TRACE channel (translationFallbackPolicy consultations + the translationFailureHandler invocation, in order): ` +
       `${traceDisagreed} row(s) whose WALKS differ, of which ${traceOnlyDisagreed} agree on all six ` +
-      `OUTCOME fields — those are the rows only this channel can see. A trace divergence is always ` +
-      `unexplained: no KNOWN_DIVERGENCES rule is consulted for a row whose walks differ. ` +
+      `OUTCOME fields. ${historicalWalks.length} structural-order walks match the Java 3.1.3 correction. ` +
       `${javaTracesRecorded} java / ${jsTracesRecorded} js row(s) recorded at least one call.`,
   );
 

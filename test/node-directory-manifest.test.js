@@ -22,7 +22,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 
-import { createStrings } from "../src/core/index.js";
+import { chooseLocaleForPreferredLanguages, createStrings } from "../src/core/index.js";
+import { createLocaleMatcher } from "../src/negotiate/index.js";
 import { createSsrStamp } from "../src/ssr/index.js";
 import {
   createStringsManifestFromDirectory, loadStringsFromDirectory, loadStringsFromFiles,
@@ -61,6 +62,31 @@ test("an equivalent fallback file is accepted and recorded by its exact tag", as
   });
   assert.equal(loaded.fallbackLocale, "deu");
   assert.equal(createStrings({ loaded, localeSupplier: () => "ja" }).get("Hi"), "hello deu");
+});
+
+test("directory manifests fingerprint private-use keys in their published spelling", async () => {
+  const regional = catalogs(["fr", "fr-CA"]);
+  const mixed = directory({ ...regional, "UND-x-test.json": bodyFor("private") });
+  const canonical = directory({ ...regional, "x-test.json": bodyFor("private") });
+  const options = {
+    ...OPTIONS, fallbackLocale: "UND-x-test",
+    tiebreakerLocalesByLanguageCode: { FR: ["fr-ca", "fr"] },
+  };
+  const manifest = await createStringsManifestFromDirectory(mixed, options);
+  const control = await createStringsManifestFromDirectory(canonical, { ...options, fallbackLocale: "x-test" });
+  assert.equal(manifest.fallbackLocale, "x-test");
+  assert.deepEqual(Object.keys(manifest.files).sort(), ["fr", "fr-CA", "x-test"]);
+  assert.equal(manifest.files["x-test"].url, "UND-x-test.json");
+  assert.equal(manifest.catalogFingerprint, control.catalogFingerprint);
+  assert.deepEqual(manifest.tiebreakerLocalesByLanguageCode, { fr: ["fr-CA", "fr"] });
+  const loaded = await loadStringsFromDirectory(mixed, options);
+  assert.equal(createStrings({ loaded, localeSupplier: () => "x-test" }).get("Hi"), "hello private");
+});
+
+test("two discovered catalogs cannot publish under the same private-use manifest key", async () => {
+  const path = directory(catalogs(["UND-x-test", "x-test"]));
+  await assert.rejects(createStringsManifestFromDirectory(path, { ...OPTIONS, fallbackLocale: "x-test" }),
+    /two file keys normalize to 'x-test'/);
 });
 
 // ------------------------------------------------------------ discovery parity with the raw door
@@ -563,4 +589,39 @@ test("END TO END: an ordinary directory of sibling catalogs generates, loads AND
   assert.deepEqual(Object.keys(subset.catalogs).sort(), ["en", "fr"], "en-GB is NOT fetched");
   assert.deepEqual({ ...subset.tiebreakerLocalesByLanguageCode }, { en: ["en"] });
   assert.doesNotThrow(() => createStrings({ loaded: subset, localeSupplier: () => "fr" }));
+});
+
+test("direct, directory and wire tiebreakers share a canonical primary-language key", async () => {
+  const path = directory({ "en.json": bodyFor("en"), "en-GB.json": bodyFor("en-GB") });
+  const order = ["en-GB", "en"];
+  const generate = (orders) => createStringsManifestFromDirectory(path, { ...OPTIONS, tiebreakerLocalesByLanguageCode: orders });
+  const direct = (orders) => createStrings({
+    fallbackLocale: "en", localeSupplier: () => "en",
+    localizedStringSupplier: () => ({ en: {}, "en-GB": {} }), tiebreakerLocalesByLanguageCode: orders,
+  });
+  const { parseStringsManifest, validateStringsManifest } = await import("../src/load/index.js");
+  const published = await generate({ en: order });
+  const parse = (orders) => parseStringsManifest(JSON.stringify({ ...published, tiebreakerLocalesByLanguageCode: orders }));
+  for (const spelling of ["EN", "eng"]) {
+    const orders = { [spelling]: order };
+    assert.deepEqual(await generate(orders), published);
+    assert.deepEqual(parse(orders), published);
+    assert.doesNotThrow(() => direct(orders));
+  }
+  for (const [orders, expected] of [
+    [{ en: order, EN: [...order].reverse() }, "Tiebreaker language codes 'en' and 'EN' both normalize to 'en'"],
+    [{ eng: order, en: order }, "Tiebreaker language codes 'eng' and 'en' both normalize to 'en'"],
+    [{ "en-GB": order }, "Tiebreaker language code 'en-GB' must be a well-formed primary language subtag"],
+    [{ und: order }, "Tiebreaker language code 'und' must identify a primary language"],
+    [{ "": order }, "Tiebreaker language code '' must identify a primary language"],
+  ]) {
+    const configuration = { supportedLocales: order, fallbackLocale: "en", tiebreakerLocalesByLanguageCode: orders };
+    assert.throws(() => createLocaleMatcher(configuration), { name: "RangeError", message: expected });
+    assert.throws(() => chooseLocaleForPreferredLanguages(configuration, []), { name: "RangeError", message: expected });
+    assert.throws(() => direct(orders), { name: "RangeError", message: expected });
+    await assert.rejects(generate(orders), { name: "ConfigurationError", message: expected });
+    assert.throws(() => validateStringsManifest({ ...published, tiebreakerLocalesByLanguageCode: orders }),
+      { name: "ConfigurationError", message: expected });
+    assert.throws(() => parse(orders), { message: expected });
+  }
 });

@@ -1062,8 +1062,8 @@ export function createRuleTable(groups) {
   });
 }
 
-const CARDINAL_GROUPS = decodeCardinalRules();
-const CARDINAL_TABLE = createRuleTable(CARDINAL_GROUPS);
+const CARDINAL_GROUPS = /* @__PURE__ */ decodeCardinalRules();
+const CARDINAL_TABLE = /* @__PURE__ */ createRuleTable(CARDINAL_GROUPS);
 
 /** `Cardinality`'s declaration order, which is the order Java's `SortedSet<Cardinality>` iterates. */
 const CARDINAL_CATEGORY_ORDER = /** @type {const} */ (["zero", "one", "two", "few", "many", "other"]);

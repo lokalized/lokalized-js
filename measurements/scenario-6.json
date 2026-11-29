@@ -36,24 +36,24 @@
   "node": [
     {
       "label": "edge worker",
-      "modules": 49,
-      "sourceBytes": 997485,
+      "modules": 50,
+      "sourceBytes": 960010,
       "nodeBuiltinEdges": 0,
       "ianaClosureBytes": 11358,
-      "importMs": 0.474
+      "importMs": 0.8473
     },
     {
       "label": "server renderer",
-      "modules": 56,
-      "sourceBytes": 1079173,
+      "modules": 57,
+      "sourceBytes": 1038731,
       "nodeBuiltinEdges": 10,
       "ianaClosureBytes": 11358,
-      "importMs": 18.4347
+      "importMs": 43.1907
     }
   ],
-  "negotiateMsPerHeader": 0.06401,
-  "firstRenderMs": 0.9332,
-  "retainedBytes": 8976,
+  "negotiateMsPerHeader": 0.12394,
+  "firstRenderMs": 13.7474,
+  "retainedBytes": -4416,
   "requestsPerRender": {
     "fr-CA": 4,
     "fr-CH": 4,
@@ -750,6 +750,120 @@
         "closureClasses": 369
       },
       "previousSha256": "5829115127264a67a68dc18e8816dce138a068140a22f05bd9f18700def13119"
+    },
+    {
+      "reason": "1.1.0 preserves parsed alias groups and structural locale priority, snapshots loader inputs and recognizes read-only maps across realms.",
+      "growth": [
+        "edge worker: module count grew 49 -> 50",
+        "server renderer: module count grew 56 -> 57"
+      ],
+      "recorded": {
+        "edge worker": {
+          "modules": 50,
+          "sourceBytes": 964474,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 0
+        },
+        "server renderer": {
+          "modules": 57,
+          "sourceBytes": 1043145,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 10
+        },
+        "requests per render": {
+          "fr-CA": 4,
+          "fr-CH": 4,
+          "fr-CA,fr;q=0.9,en;q=0.1": 4,
+          "de": 2,
+          "iw,he;q=0.5": 2,
+          "fr;q=2": 2
+        },
+        "IANA data": {
+          "closureBytes": 11358
+        }
+      },
+      "identity": {
+        "revision": 3,
+        "recipeSha256": "d1e6bcb4951ac5b5a2f9727cc14dd3b7e0d769594f59277f8e0adab61d603d0f",
+        "fixtureSha256": "885dd1d9d5c5344399e20609cd4f7c8c09e690e6a20e375a49a5305cbf5473ac",
+        "closureClasses": 369
+      },
+      "previousSha256": "d72660fa73513cb47c7f73a5bbd2e1b14e461f1f4befdd0e54ec862387c01a79"
+    },
+    {
+      "reason": "Edge and server negotiation now share the tiebreaker permutation validator and preserve parsed alias provenance. Removing the duplicate core implementation reduces both source graphs.",
+      "growth": [],
+      "recorded": {
+        "edge worker": {
+          "modules": 50,
+          "sourceBytes": 959813,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 0
+        },
+        "server renderer": {
+          "modules": 57,
+          "sourceBytes": 1038534,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 10
+        },
+        "requests per render": {
+          "fr-CA": 4,
+          "fr-CH": 4,
+          "fr-CA,fr;q=0.9,en;q=0.1": 4,
+          "de": 2,
+          "iw,he;q=0.5": 2,
+          "fr;q=2": 2
+        },
+        "IANA data": {
+          "closureBytes": 11358
+        }
+      },
+      "identity": {
+        "revision": 3,
+        "recipeSha256": "d1e6bcb4951ac5b5a2f9727cc14dd3b7e0d769594f59277f8e0adab61d603d0f",
+        "fixtureSha256": "885dd1d9d5c5344399e20609cd4f7c8c09e690e6a20e375a49a5305cbf5473ac",
+        "closureClasses": 369
+      },
+      "previousSha256": "6c8293ae78eb9ded0a72d8105eac8fd0bb795e476a3589e3bba437482cca50db"
+    },
+    {
+      "reason": "Edge and server range matching preserve the JDK materialized locale when a recognized IANA identity names it, keeping the cmn catalog eligible for zh-cmn and zh-guoyu. Both variants include the same change to the locale kernel.",
+      "growth": [
+        "edge worker: source graph grew 959813 -> 960010 bytes",
+        "server renderer: source graph grew 1038534 -> 1038731 bytes"
+      ],
+      "recorded": {
+        "edge worker": {
+          "modules": 50,
+          "sourceBytes": 960010,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 0
+        },
+        "server renderer": {
+          "modules": 57,
+          "sourceBytes": 1038731,
+          "ianaClosureBytes": 11358,
+          "nodeBuiltinEdges": 10
+        },
+        "requests per render": {
+          "fr-CA": 4,
+          "fr-CH": 4,
+          "fr-CA,fr;q=0.9,en;q=0.1": 4,
+          "de": 2,
+          "iw,he;q=0.5": 2,
+          "fr;q=2": 2
+        },
+        "IANA data": {
+          "closureBytes": 11358
+        }
+      },
+      "identity": {
+        "revision": 3,
+        "recipeSha256": "d1e6bcb4951ac5b5a2f9727cc14dd3b7e0d769594f59277f8e0adab61d603d0f",
+        "fixtureSha256": "885dd1d9d5c5344399e20609cd4f7c8c09e690e6a20e375a49a5305cbf5473ac",
+        "closureClasses": 369
+      },
+      "previousSha256": "e59556087825b668fd71f4c0ee939aafd5b7d7203e9b3ec3cfde3a8814e88f09"
     }
   ]
 }

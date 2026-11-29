@@ -478,3 +478,28 @@ test("an override does not leak from one load into the next", async () => {
     "the second load supplies no override, so it must see the documented defaults and not the first load's");
   assertWholeManifestLoaded(loadedSecond, 4);
 });
+
+test("each load retains its Fetch implementation, options, headers and signal across dispatch windows", async () => {
+  const original = new AbortController();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const calls = [];
+  const request = { credentials: "include", headers: { "x-language": "first" } };
+  const options = {
+    signal: original.signal, request,
+    fetch: async (url, init) => {
+      await gate;
+      calls.push([init.credentials, new Headers(init.headers).get("x-language"), init.signal]);
+      return responseFor(url);
+    },
+  };
+  const loading = loadEntireManifest(M12, options);
+  request.credentials = "omit";
+  request.headers["x-language"] = "changed";
+  options.request = {};
+  options.fetch = async () => { throw new Error("changed transport"); };
+  options.signal = AbortSignal.abort(new Error("changed signal"));
+  release();
+  assertWholeManifestLoaded(await loading, TWELVE.length);
+  assert.deepEqual(calls, Array.from({ length: TWELVE.length }, () => ["include", "first", original.signal]));
+});

@@ -21,12 +21,9 @@
  * belongs to the transport rather than to the runner.
  */
 import { configurationError, refuseUnknownOptions } from "../internal/configuration-error.js";
-import { normalizeManifestTag } from "./manifest-locale.js";
-import { fetchSet } from "./planning.js";
 import { validateStringsManifest } from "./manifest.js";
-import { hex, readBoundedStream, requirePartialFailurePolicy, runPlan, wholeManifestPlan } from "./run-plan.js";
+import { awaitWithAbort, hex, loadEntireValidatedManifest, loadLookup, readBoundedStream, snapshotLoadOptions } from "./run-plan.js";
 import { LOKALIZED_ERROR_TOKEN, LokalizedError } from "../internal/lokalized-error.js";
-import { markVerifiedLoad } from "../internal/runtime-metadata.js";
 
 /** @typedef {import("./index.js").StringsManifestV1} StringsManifestV1 */
 /** @typedef {import("./index.js").LoadStringsOptions} LoadStringsOptions */
@@ -117,19 +114,27 @@ function digestUnavailable() {
  * the limit, the `for await` calls this generator's `return()`, which reaches the cancel. A plain
  * loop would leave the reader open.
  *
- * @param {Response} response
+ * @param {Response} response @param {AbortSignal | undefined} signal
  */
-async function* responseChunks(response) {
+async function* responseChunks(response, signal) {
   const reader = /** @type {ReadableStream<Uint8Array>} */ (response.body).getReader();
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await awaitWithAbort(reader.read(), signal);
       if (done) return;
       yield /** @type {Uint8Array} */ (value);
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    // Cleanup must not delay a limit/abort rejection if a custom source's cancel
+    // promise never settles. Its rejection is consumed independently.
+    try { void reader.cancel().catch(() => {}); } catch {}
+    try { reader.releaseLock?.(); } catch {}
   }
+}
+
+/** @param {Response} response */
+function cancelResponseBody(response) {
+  try { void response.body?.cancel().catch(() => {}); } catch {}
 }
 
 /** @type {import("./run-plan.js").LoadTransport} */
@@ -138,7 +143,7 @@ const FETCH_TRANSPORT = {
   preflight(options, plan) {
     const subtle = globalThis.crypto?.subtle;
     if (!subtle || typeof subtle.digest !== "function") throw digestUnavailable();
-    if (typeof (options.fetch ?? globalThis.fetch) !== "function")
+    if (typeof options.fetch !== "function")
       throw configurationError("No fetch implementation is available; pass one as `options.fetch`");
 
     // **THE MIRROR OF THE NODE DOOR'S CHECK, AND IT WAS MISSING.** Plan 6.2:2035 gives the rule in one
@@ -167,27 +172,44 @@ const FETCH_TRANSPORT = {
     }
   },
   async read(entry, options, limits) {
-    const fetchImpl = options.fetch ?? globalThis.fetch;
+    const fetchImpl = options.fetch;
     let response;
     try {
       response = await fetchImpl(entry.url, {
-        ...DEFAULT_REQUEST,
-        ...(options.request ?? {}),
-        ...(options.signal ? { signal: options.signal } : {}),
+        ...options.request,
+        ...(options.request.headers === undefined ? {} : { headers: new Headers(options.request.headers) }),
       });
     } catch (cause) {
       throw { stage: "fetch", cause };
     }
-    if (!response.ok) throw { stage: "fetch", cause: new Error(`${entry.url} responded ${response.status}`) };
+    if (options.signal?.aborted) {
+      cancelResponseBody(response);
+      throw options.signal.reason ?? new Error("aborted");
+    }
+    if (!response.ok) {
+      cancelResponseBody(response);
+      throw { stage: "fetch", cause: new Error(`${entry.url} responded ${response.status}`) };
+    }
 
     const bytes = response.body
-      ? await readBoundedStream(responseChunks(response), entry, limits)
+      ? await readBoundedStream(responseChunks(response, options.signal), entry, limits)
       : await readBoundedStream(
           (async function* () { yield new Uint8Array(await response.arrayBuffer()); })(), entry, limits);
 
     return { bytes, digest: hex(await globalThis.crypto.subtle.digest("SHA-256", bytes)) };
   },
 };
+
+/** @param {LoadStringsOptions} options @param {string} door */
+function fetchOptions(options, door) {
+  options = refuseUnknownOptions(door, options, FETCH_DOOR_OPTIONS, FETCH_DOOR_NEAR_MISSES);
+  const snapshot = snapshotLoadOptions(options, door);
+  /** @type {RequestInit} */
+  const request = { ...DEFAULT_REQUEST, ...options.request };
+  if (request.headers !== undefined) request.headers = new Headers(request.headers);
+  if (snapshot.signal) request.signal = snapshot.signal;
+  return { ...snapshot, fetch: options.fetch ?? globalThis.fetch, request };
+}
 
 /**
  * @param {StringsManifestV1} manifest @param {string} lookupLocale @param {LoadStringsOptions} [options]
@@ -198,31 +220,12 @@ export async function loadStrings(manifest, lookupLocale, options = {}) {
   // in 4 of 5 probes — `validateStringsManifest` (:214), `resolveLimits` (:215) and `chain()`'s tag
   // normalization all run before `preflight` (:218). `transport` is the near miss that cost real
   // time: it does not fail at the call, it sends the load to THE REAL NETWORK.
-  options = refuseUnknownOptions("loadStrings", options, FETCH_DOOR_OPTIONS, FETCH_DOOR_NEAR_MISSES);
-  requirePartialFailurePolicy(options.partialFailure, "loadStrings");
-
-  // PROJECTED to `fetchSet`'s own surface, which now refuses a member it does not read: handing it
-  // this door's whole options object would refuse the caller's documented transport options.
-  const plan = fetchSet(manifest, lookupLocale, { limits: options.limits });
-  const loaded = await runPlan(manifest, plan, options, FETCH_TRANSPORT);
-  // NORMALIZED, per plan 6.1's "both functions use and record the normalized serialized value" and
-  // plan 2.2's own comment on the field ("Normalized planning input"). It is the tag plan 6.4 then
-  // compares a rendering context against, so recording the caller's spelling would make coverage
-  // depend on how the load was typed.
-  return markVerifiedLoad(Object.freeze({
-    ...loaded,
-    coverage: Object.freeze({ kind: "lookup", lookupLocale: normalizeManifestTag(lookupLocale) }),
-  }));
+  return loadLookup(manifest, lookupLocale, fetchOptions(options, "loadStrings"), FETCH_TRANSPORT);
 }
 
 /** @param {StringsManifestV1} manifest @param {LoadStringsOptions} [options] */
 export async function loadEntireManifest(manifest, options = {}) {
-  options = refuseUnknownOptions("loadEntireManifest", options, FETCH_DOOR_OPTIONS, FETCH_DOOR_NEAR_MISSES);
-  requirePartialFailurePolicy(options.partialFailure, "loadEntireManifest");
-
-  // PROJECTED: the validator takes `limits` alone, and this door's own `fetch`/`signal`/`request`/
-  // `partialFailure` are not its business.
-  const validated = validateStringsManifest(manifest, { limits: options.limits });
-  const loaded = await runPlan(manifest, wholeManifestPlan(validated), options, FETCH_TRANSPORT);
-  return markVerifiedLoad(Object.freeze({ ...loaded, coverage: Object.freeze({ kind: "entire-manifest" }) }));
+  const snapshot = fetchOptions(options, "loadEntireManifest");
+  const validated = validateStringsManifest(manifest, { limits: snapshot.limits });
+  return loadEntireValidatedManifest(validated, snapshot, FETCH_TRANSPORT);
 }

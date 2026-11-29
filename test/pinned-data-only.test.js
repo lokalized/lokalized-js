@@ -255,7 +255,9 @@ test("the root graph carries no optional plural data", () => {
   // module" — so the root carries LESS IANA data than before, now in the module it always belonged
   // in, and the list below names it.
   // Manifest profile 1.1 adds only a pure, data-free coverage spelling projection.
-  assert.equal(reached.size, 33, "the root module graph changed size");
+  // Compiled and ordinary lookups share one realm-independent ReadonlyMap check.
+  assert.ok(reached.has(new URL("../src/internal/readonly-map.js", import.meta.url).pathname));
+  assert.equal(reached.size, 34, "the root module graph changed size");
 
   // The exact set of generated tables the root pulls in. `scenario:0a`'s byte ratchet is a PROXY for
   // this invariant, and a weak one: it is re-recorded whenever hand-written code legitimately grows,

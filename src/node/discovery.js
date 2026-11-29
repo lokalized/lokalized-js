@@ -26,7 +26,7 @@
  * Consequence to keep in mind when authoring cases: sorting makes the PORT reproducible, not equal
  * to Java. Only a SINGLE-FAULT directory has a defined outcome on both sides.
  */
-import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { isKnownLanguageTag } from "../internal/locale-cldr.js";
@@ -178,6 +178,31 @@ export function resolveDiscoveryLimit(supplied) {
 export const directoryLabel = javaPathToString;
 
 /**
+ * Read at most the remaining budget plus one byte. The consumer diagnoses that
+ * extra byte using its own per-file and aggregate limits before decoding or hashing.
+ * Reading in chunks also bounds allocations when a file grows after discovery.
+ * @param {string} path @param {number} maximumBytes
+ */
+function readBoundedFile(path, maximumBytes) {
+  const file = openSync(path, "r");
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total <= maximumBytes) {
+      const chunk = Buffer.allocUnsafe(Math.min(8192, maximumBytes + 1 - total));
+      const count = readSync(file, chunk, 0, chunk.length, null);
+      if (count === 0) break;
+      chunks.push(chunk.subarray(0, count));
+      total += count;
+    }
+    return Buffer.concat(chunks, total);
+  } finally {
+    closeSync(file);
+  }
+}
+
+/**
  * Walk one directory, yielding each catalog file with its bytes, in UTF-8 byte order.
  *
  * Throws exactly where Java's loader throws, and in the same order — the budget refusal before any
@@ -185,10 +210,10 @@ export const directoryLabel = javaPathToString;
  * regular-file check. A consumer that only reads the yielded values inherits all of it.
  *
  * @param {string} directory
- * @param {{ maximumDiscoveryEntries?: number }} [options]
+ * @param {{ maximumDiscoveryEntries?: number, maximumReadBytes: () => number }} options
  * @returns {Generator<DiscoveredCatalog>}
  */
-export function* discoverCatalogFiles(directory, options = {}) {
+export function* discoverCatalogFiles(directory, options) {
   const maximumDiscoveryEntries = resolveDiscoveryLimit(options.maximumDiscoveryEntries);
 
   const label = javaPathToString(directory);
@@ -284,7 +309,7 @@ export function* discoverCatalogFiles(directory, options = {}) {
 
     let bytes;
     try {
-      bytes = readFileSync(entryPath);
+      bytes = readBoundedFile(entryPath, options.maximumReadBytes());
     } catch (cause) {
       throw parseError(`Unable to load localized strings file contents for ${canonicalPath}`, {
         source: canonicalPath,

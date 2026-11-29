@@ -37,6 +37,17 @@
  * forbids `node:` imports, and this file has none.
  */
 
+// The built-in typed-array brand getter works across realms and on Buffer
+// subclasses, without trusting a caller-defined Symbol.toStringTag.
+const typedArrayBrand = /** @type {(this: unknown) => string | undefined} */ (
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)?.get
+);
+
+/** @param {unknown} value @returns {value is Uint8Array} */
+export function isUint8Array(value) {
+  return typedArrayBrand.call(value) === "Uint8Array";
+}
+
 /** `LocalizedStringLoader.MAXIMUM_JSON_DIAGNOSTIC_PATH_CHARACTERS`. */
 export const MAXIMUM_JSON_DIAGNOSTIC_PATH_CHARACTERS = 4096;
 

@@ -79,7 +79,7 @@ introStrings.get("I read {{bookCount}} books.", { bookCount: 0 }); // => "I didn
 Lokalized has proudly powered production systems since 2017. The Java, JavaScript, and Swift libraries share the same translation-file format; platform APIs adapt how applications supply values and load files.
 
 **Note: this README provides a high-level overview of Lokalized.**<br/>
-**For details, see the [official documentation](https://www.lokalized.com/?platform=javascript) and [JavaScript API reference](https://jsdoc.lokalized.com/1.0.0/).**
+**For details, see the [official documentation](https://www.lokalized.com/?platform=javascript) and [JavaScript API reference](https://jsdoc.lokalized.com/1.1.0/).**
 
 ## Why Lokalized?
 
@@ -113,14 +113,51 @@ Similarly flavored, commercially friendly OSS libraries are available for Java:
 For Node.js or a browser application with a bundler:
 
 ```sh
-npm install lokalized@1.0.0
+npm install lokalized@1.1.0
 ```
 
 The npm entry points use ES modules and include TypeScript declarations. A standalone [classic script](#plain-script-tag) is also included. Installing with npm does not mean your application must run on Node.js.
 
+For a static web app, the optional [compile step](#precompile-catalogs-for-a-smaller-browser-download) runs on your build machine. To try 1.1.0 before publication, run `npm ci` followed by `npm pack` in a 1.1.0 source checkout, then run `npm install --save-dev /path/to/lokalized-1.1.0.tgz` in the app.
+
 ## Browser and Node.js
 
 The translation API works in both environments. Node.js can read local files through `lokalized/node`. Browsers can supply inline translations or fetch published files through `lokalized/load`. Use a [plain script tag](#plain-script-tag) or [ES module](#es-modules) for a page with no Node.js server or build step.
+
+### Precompile catalogs for a smaller browser download
+
+Keep writing the same locale-named JSON files. With `lokalized` 1.1.0 installed, compile the `en.json` book-count example above during your app build or when you publish translations.
+
+```sh
+npx lokalized compile --catalogs examples/readme/intro --out public/i18n
+```
+
+Serve `public/` as your web root. In a browser module next to the generated `i18n/` directory, use `import { loadStrings, supportedLocales } from "./i18n/strings.js"`. For this example, call `const strings = await loadStrings("en")`. Now `strings.get("I read {{bookCount}} books.", { bookCount: 1 })` synchronously returns `"I read 1 book."`.
+
+Build a language picker from the read-only `supportedLocales` list of canonical tags. For example, `iw.json` appears as `he`, and either spelling works with `loadStrings`. To switch languages, await `loadStrings` again and render with the returned instance. If a French catalog covers every key except one, a French session downloads just the English fallback entry for that key alongside the French messages.
+
+With several locales, pass `--fallback en` to choose the default. For two catalogs of the same language, specify their fallback preference with a repeatable option such as `--tiebreaker fr,fr-CA`. The compiler validates catalog structure and expressions and reports errors against the source JSON. If a large app exceeds the default loading budgets, adjust individual limits, for example `--limit maximumTranslationNodes=120000`.
+
+Include the compile command in your application's `prebuild` script and deploy the entire output directory as static files. Use a fresh output directory for each production release so removed bundles drop out of the new deployment. Apps that track generated files in Git can add `public/i18n/** text eol=lf` to `.gitattributes` and run the same compile command with `--check` in CI. The guide includes an esbuild recipe for apps that rebundle the modules. [Build scripts and deployment](Documentation/JAVASCRIPT-GUIDE.md#precompiling-browser-catalogs)
+
+By default, a failed lookup returns the message key with its placeholders filled in. To make failed lookups throw across your app, define a shared loader, `const loadAppStrings = locale => loadStrings(locale, { strict: true })`, and use it each time you select a language. Override one lookup with `strings.get("Welcome, {{name}}!", { name: "Ana" }, { strict: false })` when the key itself is useful copy. On a default instance, `strings.get("checkout.title", undefined, { strict: true })` makes just that lookup throw on failure. Both modes try eligible fallback catalogs for a missing message.
+
+To catch incomplete plural forms at build time, add `--limit maximumWarnings=0` to the compile command. The error identifies the source message and missing form.
+
+The second argument to `loadStrings` also accepts `bidiIsolation` and `phoneticResolver`. Applications that need unrestricted locale negotiation, custom fallback policies, or `getResult` can use the [full JavaScript API](Documentation/JAVASCRIPT-GUIDE.md).
+
+If a message needs a language-form constant or an exact decimal, import it from the generated `./i18n/values.js`. For example, `import { GENDER_FEMININE, decimal } from "./i18n/values.js"` lets you pass `{ heOrShe: GENDER_FEMININE, count: decimal("1.00") }` to `get`. A page that only imports `strings.js` never requests the values module.
+
+For a page that uses only a few messages, define a named bundle. Save `{"books":{"keys":["I read {{bookCount}} books."]}}` as `bundles.json` and run the following commands.
+
+```sh
+npx lokalized compile --catalogs examples/readme/intro --bundles bundles.json --out public/i18n
+npx lokalized lint --catalogs examples/readme/intro --reference en
+```
+
+Import `loadStrings` from `./i18n/books/strings.js` for that page. The compiler reports cold JavaScript bytes and requests for each locale. In TypeScript, `const strings: TypedStrings = await loadStrings("en")` checks literal keys and caller inputs when you import `type TypedStrings` from the same module. The typed handle requires inputs that any supported translation always needs, so the same call can be used after a language switch. A plain `await loadStrings("en")` also accepts dynamic keys. [Bundle selectors, source linting, and generated types](Documentation/JAVASCRIPT-GUIDE.md#named-browser-bundles)
+
+To try it in an installed project, run `npx lokalized compile --example books --out public/books` and serve that directory over HTTP. The [standalone example](examples/precompiled/README.md) downloads **10,392 Brotli bytes of JavaScript**, including the Brazilian Portuguese catalog, to render zero, one, and three books.
 
 ## Direct Download
 
@@ -129,7 +166,7 @@ Import the prebuilt browser module from a versioned CDN URL:
 <!-- example: overview-cdn -->
 
 ```js
-import { createStrings } from "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.js";
+import { createStrings } from "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.js";
 
 typeof createStrings; // => "function"
 ```
@@ -157,6 +194,7 @@ Save this as `examples/readme/books/pt-BR.json`:
         "value": "bookCount",
         "translations": {
           "CARDINALITY_ONE": "livro",
+          "CARDINALITY_MANY": "livros",
           "CARDINALITY_OTHER": "livros"
         }
       }
@@ -172,7 +210,7 @@ Save this as `examples/readme/books/pt-BR.json`:
 
 ### 2. Create a Strings Instance
 
-Load the localized strings once, then construct a reusable [`Strings`](https://jsdoc.lokalized.com/1.0.0/interfaces/lokalized_core.Strings.html) instance with [`createStrings`](https://jsdoc.lokalized.com/1.0.0/functions/lokalized_core.createStrings.html). Supply the application's current language on each lookup. This factory accepts an app-owned getter, so changing language does not require reloading the files:
+Load the localized strings once, then construct a reusable [`Strings`](https://jsdoc.lokalized.com/1.1.0/interfaces/lokalized_core.Strings.html) instance with [`createStrings`](https://jsdoc.lokalized.com/1.1.0/functions/lokalized_core.createStrings.html). Supply the application's current language on each lookup. This factory accepts an app-owned getter, so changing language does not require reloading the files:
 
 <!-- example: overview-books -->
 
@@ -193,10 +231,10 @@ function makeStrings(currentLocale) {
 // A demo setting; an application passes its own language-settings getter.
 let appLocale = "pt-BR";
 const strings = makeStrings(() => appLocale);
-warnings.map((warning) => warning.missingLanguageForms); // => [["CARDINALITY_MANY"]]
+warnings; // => []
 ```
 
-The abbreviated book example covers `ONE` and `OTHER`. Portuguese also defines `MANY`, so the loader warns about the omitted form. Production files should define every required form; warnings identify gaps before an affected lookup fails.
+The catalog covers all three Brazilian Portuguese cardinal forms. The loader reports a warning if a translation omits one of them.
 
 For a browser, supply parsed objects or a verified fetch result instead of using `lokalized/node`; [see browser integration](#browser-integration). A server can pass a request-scoped language preference through per-invocation options.
 
@@ -208,11 +246,12 @@ By default, exhausted lookups return the key with available placeholders interpo
 
 ```js
 strings.get("I read {{bookCount}} books.", { bookCount: 3 }); // => "Li 3 livros."
+strings.get("I read {{bookCount}} books.", { bookCount: 1_000_000 }); // => "Li 1000000 livros."
 strings.get("I read {{bookCount}} books.", { bookCount: 1 }); // => "Li 1 livro."
 strings.get("I read {{bookCount}} books.", { bookCount: 0 }); // => "Não li nenhum livro."
 ```
 
-Lokalized selects `CARDINALITY_ONE` for 1 and `CARDINALITY_OTHER` for 3 in Brazilian Portuguese. The ordered alternative replaces the whole sentence at zero. None of those wording decisions belong in application conditionals.
+Lokalized selects `CARDINALITY_ONE` for 1, `CARDINALITY_OTHER` for 3 and `CARDINALITY_MANY` for 1,000,000 in Brazilian Portuguese. The ordered alternative replaces the whole sentence at zero.
 
 #### Formatting Placeholder Values
 
@@ -260,7 +299,9 @@ const options = forAcceptLanguage(negotiator, "pt-BR,pt;q=0.8");
 strings.get("I read {{bookCount}} books.", { bookCount: 1 }, options); // => "Li 1 livro."
 ```
 
-In a browser, [`chooseBrowserLocale`](https://jsdoc.lokalized.com/1.0.0/functions/lokalized_core.chooseBrowserLocale.html) matches the ordered [`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages) list against the loaded locales, returning the configured fallback when none match. With a [plain script tag](#plain-script-tag), call `lokalized.chooseBrowserLocale(strings.getLocaleConfiguration())`; with ES modules, import `chooseBrowserLocale` from `lokalized`. Use the browser's choice as the initial language when your app has no saved language preference, then let the app's language settings control later lookups. Servers and jobs can use explicit per-call preferences. The [platform guide](Documentation/JAVASCRIPT-GUIDE.md#negotiating-from-accept-language) explains full-list negotiation and request-scoped use.
+When parsing a header separately, pass the list from `parseLanguageRanges(header)` directly to `forLanguageRanges(negotiator, ranges)`. This keeps generated aliases at the original preference position even when the parser and matcher come from separate bundles of 1.1.0. For example, a header of `iw-GB` chooses `he-GB` ahead of `he`. Constructing a fresh list, including `[...ranges]`, supplies independent preferences.
+
+In a browser, [`chooseBrowserLocale`](https://jsdoc.lokalized.com/1.1.0/functions/lokalized_core.chooseBrowserLocale.html) matches the ordered [`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages) list against the loaded locales, returning the configured fallback when none match. With a [plain script tag](#plain-script-tag), call `lokalized.chooseBrowserLocale(strings.getLocaleConfiguration())`; with ES modules, import `chooseBrowserLocale` from `lokalized`. Use the browser's choice as the initial language when your app has no saved language preference, then let the app's language settings control later lookups. Servers and jobs can use explicit per-call preferences. The [platform guide](Documentation/JAVASCRIPT-GUIDE.md#negotiating-from-accept-language) explains full-list negotiation and request-scoped use.
 
 ### Locale Matching Behavior
 
@@ -284,7 +325,7 @@ Parsed range lists are bounded at 32 entries. The raw-header helper bounds input
 
 ## Loading Localized Strings
 
-Node.js loaders such as [`readStringsFromDirectory`](https://jsdoc.lokalized.com/1.0.0/functions/lokalized_node.readStringsFromDirectory.html) discover locale-named files in a directory and return both parsed `catalogs` and `warnings`. They do not recursively scan child directories. Process warnings at the load boundary instead of discarding them:
+Node.js loaders such as [`readStringsFromDirectory`](https://jsdoc.lokalized.com/1.1.0/functions/lokalized_node.readStringsFromDirectory.html) discover locale-named files in a directory and return both parsed `catalogs` and `warnings`. They do not recursively scan child directories. Process warnings at the load boundary instead of discarding them:
 
 <!-- example: overview-loading -->
 
@@ -297,13 +338,13 @@ const loaded = await readStringsFromDirectory("examples/readme/books", {
 Object.keys(loaded.catalogs); // => ["pt-BR"]
 ```
 
-Browser delivery uses [`lokalized/load`](https://jsdoc.lokalized.com/1.0.0/modules/lokalized_load.html): parse a manifest, fetch the required locale set, verify SHA-256 digests, and provide the resulting catalogs to `createStrings`. A manifest's fingerprints verify byte identity; a trusted publishing origin or app-owned identity pin supplies authenticity. The [platform guide](Documentation/JAVASCRIPT-GUIDE.md#over-the-network-browser-edge-or-server) has the complete fetch and SSR hand-off flows.
+Browser delivery uses [`lokalized/load`](https://jsdoc.lokalized.com/1.1.0/modules/lokalized_load.html): parse a manifest, fetch the required locale set, verify SHA-256 digests, and provide the resulting catalogs to `createStrings`. A manifest's fingerprints verify byte identity; a trusted publishing origin or app-owned identity pin supplies authenticity. The [platform guide](Documentation/JAVASCRIPT-GUIDE.md#over-the-network-browser-edge-or-server) has the complete fetch and SSR hand-off flows.
 
 Loading is bounded per input and per aggregate load. Malformed UTF-8/JSON, duplicate members, invalid expressions, and invalid localized strings fail validation. A blank or BOM-only file is invalid; use `{}` for an intentionally empty file. Missing locale-specific plural forms produce structured warnings; they are not silently filled from an unrelated language.
 
 ## Per-Invocation Options
 
-The configured locale supplier is useful for an app's shared language settings. For independent views, requests, batch jobs, or alternate output sinks, override the language for one call with [`forLocale`](https://jsdoc.lokalized.com/1.0.0/functions/lokalized_core.forLocale.html):
+The configured locale supplier is useful for an app's shared language settings. For independent views, requests, batch jobs, or alternate output sinks, override the language for one call with [`forLocale`](https://jsdoc.lokalized.com/1.1.0/functions/lokalized_core.forLocale.html):
 
 <!-- example: overview-books -->
 
@@ -957,7 +998,7 @@ A successful translation from a later candidate is not an exhausted failure. Att
 
 ## Translation Diagnostics
 
-[`get`](https://jsdoc.lokalized.com/1.0.0/interfaces/lokalized_core.Strings.html#get) returns text. [`getResult`](https://jsdoc.lokalized.com/1.0.0/interfaces/lokalized_core.Strings.html#getresult) also reports how the key was resolved, including the matched and resolved locales, fallback status, outcome status, and any retained failure. Negotiation and per-key fallback are separate: the file chosen for the user may lack a key that exists in a later candidate.
+[`get`](https://jsdoc.lokalized.com/1.1.0/interfaces/lokalized_core.Strings.html#get) returns text. [`getResult`](https://jsdoc.lokalized.com/1.1.0/interfaces/lokalized_core.Strings.html#getresult) also reports how the key was resolved, including the matched and resolved locales, fallback status, outcome status, and any retained failure. Negotiation and per-key fallback are separate: the file chosen for the user may lack a key that exists in a later candidate.
 
 <!-- example: overview-books -->
 
@@ -1153,9 +1194,11 @@ Lokalized was created by [Mark Allen](https://www.revetkn.com). Development is s
 
 ## Browser Integration
 
+Use [precompiled catalogs](#precompile-catalogs-for-a-smaller-browser-download) for an app that builds its translations. For the full SDK, load the classic script or ES module below.
+
 ### Plain Script Tag
 
-The [https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.global.js](https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.global.js) script exposes `window.lokalized`, with no module imports, npm installation, Node.js server, or build step required:
+The [https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.global.js](https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.global.js) script exposes `window.lokalized`, with no module imports, npm installation, Node.js server, or build step required:
 
 ```html
 <!doctype html>
@@ -1166,7 +1209,7 @@ The [https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.global.
   </head>
   <body>
     <p id="welcome"></p>
-    <script src="https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.global.js"></script>
     <script>
       const strings = lokalized.createStrings({
         localizedStringSupplier: () => ({
@@ -1203,7 +1246,7 @@ Save this HTML on a static host. The catalog is inline; no Node.js server, manif
 <title>Lokalized example</title>
 <p id="welcome"></p>
 <script type="module">
-import { createStrings, chooseBrowserLocale } from "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.js";
+import { createStrings, chooseBrowserLocale } from "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.js";
 
 const strings = createStrings({
   localizedStringSupplier: () => ({
@@ -1222,4 +1265,4 @@ document.querySelector("#welcome").textContent = greeting;
 
 With a bundler, replace the CDN import with `import { createStrings, chooseBrowserLocale } from "lokalized"`. Put request-specific locale options on each server lookup rather than mutating one shared current-language variable.
 
-The [JavaScript platform guide](Documentation/JAVASCRIPT-GUIDE.md) retains the full Node/browser walkthroughs, verified fetching, SSR and React Server Component boundaries, cache-key guidance, bidi/accessibility advice, CSP, entry-point and bundle tables, and the measured i18next comparison. [API.md](Documentation/API.md) documents the public API. Browse the [JavaScript API reference](https://jsdoc.lokalized.com/1.0.0/) or read how the [generated documentation](Documentation/API-REFERENCE.md) is built.
+The [JavaScript platform guide](Documentation/JAVASCRIPT-GUIDE.md) retains the full Node/browser walkthroughs, verified fetching, SSR and React Server Component boundaries, cache-key guidance, bidi/accessibility advice, CSP, entry-point and bundle tables, and the measured i18next comparison. [API.md](Documentation/API.md) documents the public API. Browse the [JavaScript API reference](https://jsdoc.lokalized.com/1.1.0/) or read how the [generated documentation](Documentation/API-REFERENCE.md) is built.

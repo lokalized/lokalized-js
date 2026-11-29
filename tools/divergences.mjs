@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 
 import { CONSTRUCT_REFUSAL_ADAPTATIONS } from "./construct-refusals.mjs";
 import { DEFINE_REFUSAL_ADAPTATIONS } from "./define-refusals.mjs";
+import { changedFallbackCases, historicalSelection } from "./lookup-diff/fallback-order.mjs";
 import { specPath } from "./iana-artifact.mjs";
 import * as rootEntry from "../src/index.js";
 import * as coreEntry from "../src/core/index.js";
@@ -81,6 +82,30 @@ const conformance = JSON.parse(readFileSync(join(root, "measurements/conformance
 const cell = (/** @type {unknown} */ value) => String(value ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 const sections = [];
+
+sections.push({
+  heading: "Locale selection before Java 3.1.3",
+  intro: "In the following catalog configurations Java 3.1.0 and 3.1.2 can render different messages " +
+    "for a negotiated locale and a direct request. JavaScript 1.1.0 and the Java 3.1.3 correction use " +
+    "the same catalog through either path. The lookup differential checks the Java 3.1.0 reference " +
+    "and the JS selection against the shared parent-order and locale-selection profiles.",
+  table: { head: ["Request", "Available catalogs in tiebreaker order", "Earlier Java locale match", "Earlier Java direct", "Earlier Java parsed header", "JS 1.1.0"],
+    rows: changedFallbackCases.map((row) => {
+      const prior = historicalSelection(row);
+      const ordered = Object.values(row.tiebreakerLocalesByLanguageCode).flat();
+      if (!ordered.includes(row.fallbackLocale)) ordered.push(row.fallbackLocale);
+      return [row.requestedLocale, ordered.join(", "), prior.negotiated, prior.direct, prior.header ?? prior.negotiated, row.expected.matchedLocale];
+    }) },
+});
+
+sections.push({
+  heading: "Parsed headers in the Java 3.1.0 corpus",
+  intro: "Seven frozen observations cover expanded Mandarin and sign-language headers. The same " +
+    "vector oracle measured the following catalog changes on Java 3.1.3. Conformance checks each " +
+    "field against its historical value before applying the measured change.",
+  table: { head: ["Header", "Java 3.1.0", "Java 3.1.3 and JS 1.1.0"],
+    rows: [["zh-cmn", "zh", "cmn"], ["zh-guoyu", "zh", "cmn"], ["sgn-NO", "nsi", "nsl"]] },
+});
 
 /* ------------------------------------------------------------------ 1. no JVM counterpart */
 sections.push({
@@ -284,8 +309,8 @@ if (sections.some((s) => s.table.rows.length === 0))
     `have no rows — a heading with nothing under it reads as "none of these exist"`);
 // FLOORS AT TODAY'S COUNT, in the house style. A record family that stops being read must fail here
 // rather than quietly shrinking the document a consumer relies on.
-if (sections.length < 8) problems.push(`${sections.length} section(s); this document had 8`);
-if (totalRows < 53) problems.push(`${totalRows} row(s) across all sections; this document had 53`);
+if (sections.length < 9) problems.push(`${sections.length} section(s); this document had 9`);
+if (totalRows < 57) problems.push(`${totalRows} row(s) across all sections; this document had 57`);
 
 const body = [
   "# Divergences from lokalized-java",
@@ -301,8 +326,8 @@ const body = [
   // port of 3.1.0 once that is released. The version is stated rather than derived because this
   // file must run where lokalized-java is absent, which is every CI job.
   "This package is a port of [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0 and",
-  `matches it on ${conformance.passedIds.length} recorded behaviours. Where it does not, the`,
-  "difference is deliberate and listed here.",
+  `matches ${conformance.passedIds.length - 7} frozen behaviours and applies the 3.1.3 parsed-header correction to seven. Every`,
+  "declared difference appears below.",
   "",
   ...sections.flatMap((s) => [
     `## ${s.heading}`, "", s.intro, "",

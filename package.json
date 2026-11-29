@@ -1,6 +1,6 @@
 {
   "name": "lokalized",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Natural-sounding software translations for JavaScript.",
   "license": "Apache-2.0",
   "type": "module",
@@ -8,14 +8,21 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "lokalized": "./compiler/cli.mjs"
+  },
   "files": [
     "src/",
     "types/",
     "dist/",
+    "compiler/",
+    "examples/precompiled/README.md",
+    "examples/precompiled/index.html",
+    "examples/readme/books/pt-BR.json",
     "LICENSE",
     "NOTICE",
     "THIRD-PARTY-NOTICES.md",
-    "README.md",
+    "./README.md",
     "Documentation/JAVASCRIPT-GUIDE.md",
     "CHANGELOG.md",
     "measurements/lokalized-parity.json",
@@ -64,7 +71,7 @@
     "docs:api": "npm run types && node tools/api-documentation.mjs",
     "check": "node tools/temp-hygiene.mjs tsc --noEmit",
     "types": "node tools/temp-hygiene.mjs tsc --emitDeclarationOnly",
-    "prepack": "npm run types && npm run build:browser && npm run divergences -- --write",
+    "prepack": "npm run types && npm run build:browser",
     "check:examples": "node tools/temp-hygiene.mjs tsc -p tsconfig.examples.json",
     "check:readme": "node tools/temp-hygiene.mjs node tools/readme-examples.mjs",
     "check:readme:packed": "node tools/temp-hygiene.mjs node tools/readme-newcomer.mjs",
@@ -114,9 +121,11 @@
     "check:reference-lock": "node tools/temp-hygiene.mjs node tools/reference-runtime-lock.mjs",
     "reference-lock": "node tools/reference-runtime-lock.mjs --write"
   },
+  "optionalDependencies": {
+    "esbuild": "0.28.2"
+  },
   "devDependencies": {
     "@types/node": "20.19.43",
-    "esbuild": "0.28.2",
     "typedoc": "0.28.20",
     "typescript": "^5.6.0",
     "workerd": "1.20260922.1"

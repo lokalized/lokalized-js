@@ -23,6 +23,7 @@
  * gives, and none of them is restated in plan 6.2. A generator with its own walk would be a second
  * thing to keep in step with a specification that lives in a status document and a JDK.
  */
+import { isReadonlyMap } from "../internal/readonly-map.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { configurationError, refuseUnknownOptions } from "../internal/configuration-error.js";
@@ -32,7 +33,7 @@ import { decode as pinnedProvenance } from "../data/provenance.js";
 import { RUNTIME_METADATA } from "../internal/runtime-metadata.js";
 import { computeCatalogIdentity } from "../load/identity.js";
 import { catalogIdentityInputFor } from "../load/identity.js";
-import { requireManifestTag, validateStringsManifest } from "../load/manifest.js";
+import { normalizeManifestTiebreakers, requireManifestTag, validateStringsManifest } from "../load/manifest.js";
 import { equivalentTags } from "../internal/locale-cldr.js";
 import { directoryLabel, discoverCatalogFiles, keyedByRenderedTag, resolveDiscoveryLimit } from "./discovery.js";
 
@@ -142,7 +143,10 @@ export async function createStringsManifestFromDirectory(directory, options) {
   const discovered = [];
   let totalBytes = 0;
 
-  for (const entry of discoverCatalogFiles(path, { maximumDiscoveryEntries })) {
+  for (const entry of discoverCatalogFiles(path, {
+    maximumDiscoveryEntries,
+    maximumReadBytes: () => Math.min(limits.maximumInputBytes, limits.maximumTotalInputBytes - totalBytes),
+  })) {
     // The file and byte budgets, charged on what this door actually does: one entry per file it
     // EMITS, and the bytes it actually reads. Clause 55's rule is "only files actually PARSED, not
     // directory entries"; at a door that parses nothing, the entries it emits are the analogue, and
@@ -190,19 +194,22 @@ export async function createStringsManifestFromDirectory(directory, options) {
   // no manifest may key on. Letting `validateStringsManifest` catch it produced "A manifest file key
   // is 'en-US-POSIX'" — true, and useless to someone looking at a directory, since it names neither
   // the file nor the directory.
-  for (const [tag, value] of Object.entries(byTag))
+  /** @type {Record<string, { url: string, sha256: string, decodedBytes: number }>} */
+  const files = Object.create(null);
+  for (const [renderedTag, value] of Object.entries(byTag)) {
+    let tag;
     try {
-      requireManifestTag(tag, "x");
+      tag = requireManifestTag(renderedTag, "A manifest file key");
     } catch {
       throw configurationError(
         `${value.sourceFileName} in ${label} is a locale the raw directory loader accepts and a ` +
-        `manifest cannot publish: '${tag}' is not a valid pinned-data-known manifest tag`);
+        `manifest cannot publish: '${renderedTag}' is not a valid pinned-data-known manifest tag`);
     }
-
-  /** @type {Record<string, { url: string, sha256: string, decodedBytes: number }>} */
-  const files = Object.create(null);
-  for (const [tag, value] of Object.entries(byTag))
+    // Hash the same file keys the validator will emit, while retaining the filename in the URL.
+    if (Object.hasOwn(files, tag))
+      throw configurationError(`${value.sourceFileName} in ${label}: two file keys normalize to '${tag}'`);
     files[tag] = { url: value.url, sha256: value.sha256, decodedBytes: value.decodedBytes };
+  }
 
   // THE FALLBACK MUST BE BACKED BY A FILE, which is where this door parts company with the raw one.
   // Plan 2.2's manifest fallback rule ends "zero or ambiguous FAILS", and a manifest whose fallback
@@ -280,16 +287,5 @@ export async function createStringsManifestFromDirectory(directory, options) {
  * @param {Readonly<Record<string, readonly string[]>> | ReadonlyMap<string, readonly string[]> | undefined} supplied
  */
 function normalizedTiebreakers(supplied) {
-  if (supplied === undefined || supplied === null) return {};
-  const entries = supplied instanceof Map ? [...supplied.entries()] : Object.entries(supplied);
-  /** @type {Record<string, readonly string[]>} */
-  const normalized = Object.create(null);
-  for (const [rawTag, candidates] of entries) {
-    const tag = requireManifestTag(rawTag, "A tiebreaker key");
-    if (!Array.isArray(candidates))
-      throw configurationError(`The tiebreakerLocalesByLanguageCode for '${tag}' must be an array of locale tags`);
-    normalized[tag] = candidates.map((candidate, index) =>
-      requireManifestTag(candidate, `The tiebreaker for '${tag}' at index ${index}`));
-  }
-  return normalized;
+  return normalizeManifestTiebreakers(isReadonlyMap(supplied) ? supplied.entries() : Object.entries(supplied ?? {}));
 }

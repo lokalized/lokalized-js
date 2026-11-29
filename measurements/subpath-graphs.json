@@ -825,44 +825,338 @@
         }
       },
       "previousSha256": "4893a1b62dad427c1c9902e910615446c15dc4431b447da86d634dde1268424b"
+    },
+    {
+      "reason": "Fix reviewed runtime defects: bounded directory reads, prompt loader cancellation and cleanup, plural provenance, linear placeholder discovery, token-based ordinal detection, and guarded nearest-parent locale fallback.",
+      "recorded": {
+        "lokalized": {
+          "modules": 33,
+          "bytes": 758604
+        },
+        "lokalized/core": {
+          "modules": 32,
+          "bytes": 746092
+        },
+        "lokalized/parse": {
+          "modules": 30,
+          "bytes": 573043
+        },
+        "lokalized/load": {
+          "modules": 41,
+          "bytes": 667757
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 19,
+          "bytes": 272945
+        },
+        "lokalized/node": {
+          "modules": 44,
+          "bytes": 702326
+        },
+        "lokalized/data/ordinal": {
+          "modules": 35,
+          "bytes": 777403
+        },
+        "lokalized/data/ranges": {
+          "modules": 35,
+          "bytes": 781991
+        }
+      },
+      "previousSha256": "5fa20532c4eda52df2c6dd84820600fad44fd85feb81e2898b99a8885c4030b6"
+    },
+    {
+      "reason": "Bound manifest file reads against growth after stat, capping each native read at the remaining input budget plus one sentinel byte.",
+      "recorded": {
+        "lokalized": {
+          "modules": 33,
+          "bytes": 758604
+        },
+        "lokalized/core": {
+          "modules": 32,
+          "bytes": 746092
+        },
+        "lokalized/parse": {
+          "modules": 30,
+          "bytes": 573043
+        },
+        "lokalized/load": {
+          "modules": 41,
+          "bytes": 667757
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 19,
+          "bytes": 272945
+        },
+        "lokalized/node": {
+          "modules": 44,
+          "bytes": 703169
+        },
+        "lokalized/data/ordinal": {
+          "modules": 35,
+          "bytes": 777403
+        },
+        "lokalized/data/ranges": {
+          "modules": 35,
+          "bytes": 781991
+        }
+      },
+      "previousSha256": "abe52eea1f44f6deec1c08572397bf0ad3844141011eda62b1b4c6a406913420"
+    },
+    {
+      "reason": "The catalog compiler shares bounded template and flat-cardinal rendering helpers with the SDK and marks CLDR initialization as removable in specialized builds.",
+      "recorded": {
+        "lokalized": {
+          "modules": 33,
+          "bytes": 760981
+        },
+        "lokalized/core": {
+          "modules": 32,
+          "bytes": 748469
+        },
+        "lokalized/parse": {
+          "modules": 30,
+          "bytes": 575420
+        },
+        "lokalized/load": {
+          "modules": 41,
+          "bytes": 670134
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 19,
+          "bytes": 272945
+        },
+        "lokalized/node": {
+          "modules": 44,
+          "bytes": 705546
+        },
+        "lokalized/data/ordinal": {
+          "modules": 35,
+          "bytes": 779780
+        },
+        "lokalized/data/ranges": {
+          "modules": 35,
+          "bytes": 784368
+        }
+      },
+      "previousSha256": "736c15aa37db73fbebe213333bba5d65e1b89105381cf077e187f2a65522a267"
+    },
+    {
+      "reason": "JS 1.1.0 snapshots manifest loading limits, recognizes filesystem paths and normalizes locale keys before fingerprinting.",
+      "recorded": {
+        "lokalized": {
+          "modules": 33,
+          "bytes": 760981
+        },
+        "lokalized/core": {
+          "modules": 32,
+          "bytes": 748469
+        },
+        "lokalized/parse": {
+          "modules": 30,
+          "bytes": 575420
+        },
+        "lokalized/load": {
+          "modules": 41,
+          "bytes": 669706
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 19,
+          "bytes": 272945
+        },
+        "lokalized/node": {
+          "modules": 44,
+          "bytes": 704961
+        },
+        "lokalized/data/ordinal": {
+          "modules": 35,
+          "bytes": 779780
+        },
+        "lokalized/data/ranges": {
+          "modules": 35,
+          "bytes": 784368
+        }
+      },
+      "previousSha256": "e7e65f0d9d20c42aa95aaf3a863f2c2635e51f96a5228de35771b504f0dc41d6"
+    },
+    {
+      "reason": "1.1.0 preserves parsed alias groups and structural locale priority, snapshots loader inputs and recognizes read-only maps across realms.",
+      "recorded": {
+        "lokalized": {
+          "modules": 34,
+          "bytes": 760453
+        },
+        "lokalized/core": {
+          "modules": 33,
+          "bytes": 747941
+        },
+        "lokalized/parse": {
+          "modules": 31,
+          "bytes": 578430
+        },
+        "lokalized/load": {
+          "modules": 42,
+          "bytes": 673265
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 20,
+          "bytes": 276806
+        },
+        "lokalized/node": {
+          "modules": 45,
+          "bytes": 707873
+        },
+        "lokalized/data/ordinal": {
+          "modules": 36,
+          "bytes": 779252
+        },
+        "lokalized/data/ranges": {
+          "modules": 36,
+          "bytes": 783840
+        }
+      },
+      "previousSha256": "bfd5adda55d56de0887089b95b842cabd3598605b80206658a4daa352becc473"
+    },
+    {
+      "reason": "The matcher and browser chooser now use the core tiebreaker permutation check, catalog byte views are recognized across realms, and parsed language ranges preserve alias provenance. Sharing the validator changes source bytes across entry points.",
+      "recorded": {
+        "lokalized": {
+          "modules": 34,
+          "bytes": 754210
+        },
+        "lokalized/core": {
+          "modules": 33,
+          "bytes": 741698
+        },
+        "lokalized/parse": {
+          "modules": 31,
+          "bytes": 582095
+        },
+        "lokalized/load": {
+          "modules": 42,
+          "bytes": 676930
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 20,
+          "bytes": 281568
+        },
+        "lokalized/node": {
+          "modules": 45,
+          "bytes": 711588
+        },
+        "lokalized/data/ordinal": {
+          "modules": 36,
+          "bytes": 773009
+        },
+        "lokalized/data/ranges": {
+          "modules": 36,
+          "bytes": 777597
+        }
+      },
+      "previousSha256": "29f804fbfb337a05be3c4b11e21e08e26e80240ca50891b7d4d34b98d61d74aa"
+    },
+    {
+      "reason": "Range matching now recognizes the exact locale the JDK materializes from an IANA identity, including zh-cmn and zh-guoyu. The shared locale kernel gains this selection rule without a new module.",
+      "recorded": {
+        "lokalized": {
+          "modules": 34,
+          "bytes": 754407
+        },
+        "lokalized/core": {
+          "modules": 33,
+          "bytes": 741895
+        },
+        "lokalized/parse": {
+          "modules": 31,
+          "bytes": 582292
+        },
+        "lokalized/load": {
+          "modules": 42,
+          "bytes": 677127
+        },
+        "lokalized/ssr": {
+          "modules": 4,
+          "bytes": 30235
+        },
+        "lokalized/negotiate": {
+          "modules": 20,
+          "bytes": 281765
+        },
+        "lokalized/node": {
+          "modules": 45,
+          "bytes": 711785
+        },
+        "lokalized/data/ordinal": {
+          "modules": 36,
+          "bytes": 773206
+        },
+        "lokalized/data/ranges": {
+          "modules": 36,
+          "bytes": 777794
+        }
+      },
+      "previousSha256": "037f32ac0aff36910bf70459236b8e60b2cd199d2c921010404a4ae2f80d77ba"
     }
   ],
   "subpaths": {
     "lokalized": {
-      "modules": 33,
-      "bytes": 756709
+      "modules": 34,
+      "bytes": 754407
     },
     "lokalized/core": {
-      "modules": 32,
-      "bytes": 744197
+      "modules": 33,
+      "bytes": 741895
     },
     "lokalized/parse": {
-      "modules": 30,
-      "bytes": 571337
+      "modules": 31,
+      "bytes": 582292
     },
     "lokalized/load": {
-      "modules": 41,
-      "bytes": 664472
+      "modules": 42,
+      "bytes": 677127
     },
     "lokalized/ssr": {
       "modules": 4,
       "bytes": 30235
     },
     "lokalized/negotiate": {
-      "modules": 19,
-      "bytes": 271522
+      "modules": 20,
+      "bytes": 281765
     },
     "lokalized/node": {
-      "modules": 44,
-      "bytes": 698036
+      "modules": 45,
+      "bytes": 711785
     },
     "lokalized/data/ordinal": {
-      "modules": 35,
-      "bytes": 775599
+      "modules": 36,
+      "bytes": 773206
     },
     "lokalized/data/ranges": {
-      "modules": 35,
-      "bytes": 780096
+      "modules": 36,
+      "bytes": 777794
     }
   }
 }

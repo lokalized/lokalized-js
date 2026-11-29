@@ -43,7 +43,7 @@
 
 import { decodeLanguageEquivalents } from "../data/iana-range-equivalents.js";
 import { refuseUnknownOptions } from "../internal/configuration-error.js";
-import { languageRangeExpansions, matchFor, matchForRanges, normalizeTag } from "../internal/locale.js";
+import { languageRangeExpansions, matchFor, matchForRanges, normalizeTag, snapshotTiebreakers, validateTiebreakers } from "../internal/locale.js";
 import { RUNTIME_METADATA } from "../internal/runtime-metadata.js";
 import {
 	LOCALE_INGRESS_DESCRIPTION,
@@ -270,9 +270,38 @@ function javaDoubleText(value) {
 	return negative ? `-${text}` : text;
 }
 
+// A parsed list may cross package copies or browser realms. Spreading the list
+// creates independent preferences because the marker belongs to the list itself.
+const parsedAliasSources = Symbol.for("lokalized.parsed-language-range-sources.v1");
+
+/** @param {WeightedLanguageRange[]} ranges @param {readonly number[]} sources */
+function freezeParsedRanges(ranges, sources) {
+	Object.defineProperty(ranges, parsedAliasSources, { value: Object.freeze(sources) });
+	return Object.freeze(ranges);
+}
+
+/** @param {object} ranges @param {readonly WeightedLanguageRange[]} members
+ * @returns {readonly number[] | undefined} */
+function sourcesForParsedRanges(ranges, members) {
+	if (!Array.isArray(ranges)) return undefined;
+	const sources = Object.getOwnPropertyDescriptor(ranges, parsedAliasSources)?.value;
+	if (!Array.isArray(sources) || !Object.isFrozen(sources) || sources.length !== members.length) return undefined;
+	for (const [index, member] of members.entries()) {
+		const source = sources[index];
+		if (source === index) continue;
+		if (!Number.isInteger(source) || source < 0 || source >= index || sources[source] !== source) return undefined;
+		const parent = members[source];
+		if (!parent || !Object.is(parent.weight, member.weight) ||
+			!languageRangeExpansions(parent.range, LANGUAGE_EQUIVALENTS).includes(member.range)) return undefined;
+	}
+	return sources;
+}
+
 /**
  * Parse an `Accept-Language` field value or language range into a frozen array
  * of weighted ranges, expanded using the pinned IANA equivalence data.
+ * Pass the returned list directly to a matcher to keep each generated spelling at
+ * its original header preference. A newly constructed list supplies independent ranges.
  *
  * Ranges are lowercase and sorted by descending weight, preserving input order
  * for equal weights. The first occurrence of a range or its equivalent wins.
@@ -285,6 +314,11 @@ function javaDoubleText(value) {
  * @throws {RangeError} if a range or weight is invalid
  */
 export function parseLanguageRanges(header) {
+	return parseRanges(header, true);
+}
+
+/** @param {string} header @param {boolean} keepSources */
+function parseRanges(header, keepSources) {
 	if (typeof header !== "string") throw new RangeError("An Accept-Language header must be a string");
 
 	let ranges = header.replaceAll(" ", "").toLowerCase();
@@ -295,6 +329,8 @@ export function parseLanguageRanges(header) {
 	const list = [];
 	/** @type {Set<string>} */
 	const seen = new Set();
+	/** @type {Map<string, string> | null} */
+	const aliasSources = keepSources ? new Map() : null;
 
 	for (const member of javaSplitOnComma(ranges)) {
 		const weightIndex = member.indexOf(";q=");
@@ -338,12 +374,17 @@ export function parseLanguageRanges(header) {
 			if (seen.has(equivalent)) return;
 			list.splice(index + 1, 0, { range: equivalent, weight });
 			seen.add(equivalent);
+			aliasSources?.set(equivalent, range);
 		};
 
 		for (const equivalent of languageRangeExpansions(range, LANGUAGE_EQUIVALENTS)) insert(equivalent);
 	}
 
 	for (const member of list) Object.freeze(member);
+	if (aliasSources && aliasSources.size > 0) {
+		const indices = new Map(list.map((entry, index) => [entry.range, index]));
+		return freezeParsedRanges(list, list.map((entry, index) => indices.get(aliasSources.get(entry.range) ?? "") ?? index));
+	}
 
 	return Object.freeze(list);
 }
@@ -385,7 +426,7 @@ export function parseLanguageRanges(header) {
  */
 function pinnedRangeEquivalents(range) {
 	try {
-		return parseLanguageRanges(range).map((member) => member.range);
+		return parseRanges(range, false).map((member) => member.range);
 	} catch (error) {
 		// Java's own catch, and it is not a swallow: the caller has already recorded the range itself
 		// as an identity, so "the JDK could not re-expand this form" leaves exactly what Java leaves.
@@ -555,7 +596,9 @@ function applicableConfiguration(configuration) {
 				"from getLocaleConfiguration(), whose fallback is already resolved to a loaded catalog.",
 		);
 
-	return { fallbackLocale, supportedLocales, tiebreakerLocalesByLanguageCode: configuration.tiebreakerLocalesByLanguageCode };
+	const orders = snapshotTiebreakers(configuration.tiebreakerLocalesByLanguageCode);
+	validateTiebreakers(supportedLocales, orders);
+	return { fallbackLocale, supportedLocales, tiebreakerLocalesByLanguageCode: orders ?? undefined };
 }
 
 /**
@@ -691,6 +734,8 @@ function usableAcceptLanguageRanges(acceptLanguage) {
  * The `matchFor*` methods return a result with `isMatch: false` and `locale: null`
  * when no supported locale matches. The `bestMatchFor*` methods return the
  * configured fallback in that case.
+ * Tiebreaker orders are optional. Each supplied order must list every supported
+ * locale for that primary language exactly once.
  *
  * @param {LocaleConfiguration} configuration
  */
@@ -746,7 +791,10 @@ export function createLocaleMatcher(configuration) {
 		// single locale, which is why `browser-chooser.shape.empty-range-list-yields-no-match` records
 		// NONE while still reporting every supported locale in `consideredLocales`. The solver owns that
 		// short-circuit; this door does not second-guess it.
-		return matchForRanges(members, supportedLocales, fallbackLocale, tiebreakerLocalesByLanguageCode, pinnedRangeEquivalents);
+		const sources = sourcesForParsedRanges(ranges, members);
+		const match = matchForRanges(members, supportedLocales, fallbackLocale, tiebreakerLocalesByLanguageCode, pinnedRangeEquivalents, sources);
+		if (!sources) return match;
+		return Object.freeze({ ...match, requestedLanguageRanges: freezeParsedRanges([...match.requestedLanguageRanges], sources) });
 	};
 
 	return Object.freeze({

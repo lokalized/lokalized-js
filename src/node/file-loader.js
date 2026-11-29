@@ -29,13 +29,11 @@ import { open } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { configurationError, refuseUnknownOptions } from "../internal/configuration-error.js";
-import { normalizeTag } from "../internal/locale.js";
 import { resolveLimits } from "../internal/catalog.js";
-import { fetchSet } from "../load/planning.js";
 import { parseStringsManifest, validateStringsManifest } from "../load/manifest.js";
-import { readBoundedStream, requirePartialFailurePolicy, runPlan, wholeManifestPlan } from "../load/run-plan.js";
+import { awaitWithAbort, loadEntireValidatedManifest, loadLookup, readBoundedStream, snapshotLoadOptions } from "../load/run-plan.js";
+import { isUint8Array } from "../internal/json-parse.js";
 import { createStringsManifestFromDirectory, directoryPath } from "./manifest-directory.js";
-import { markVerifiedLoad } from "../internal/runtime-metadata.js";
 
 /** @typedef {import("../load/index.js").StringsManifestV1} StringsManifestV1 */
 /** @typedef {import("../load/index.js").FetchEntry} FetchEntry */
@@ -61,11 +59,30 @@ async function* streamFile(/** @type {string} */ url, /** @type {AbortSignal | u
 }
 
 /** A reader's answer, in either declared shape, as one async iterable. */
-async function* chunksOf(/** @type {any} */ answer) {
-  if (answer instanceof Uint8Array) { yield answer; return; }
-  if (answer && typeof answer[Symbol.asyncIterator] === "function") { yield* answer; return; }
-  if (answer && typeof answer[Symbol.iterator] === "function") { yield* answer; return; }
-  throw new TypeError("`readFile` must resolve to a Uint8Array or an async iterable of them");
+async function* chunksOf(/** @type {any} */ answer, /** @type {AbortSignal | undefined} */ signal) {
+  if (isUint8Array(answer)) {
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+    yield answer;
+    return;
+  }
+  const iterator = answer?.[Symbol.asyncIterator]?.() ?? answer?.[Symbol.iterator]?.();
+  if (!iterator)
+    throw new TypeError("`readFile` must resolve to a Uint8Array or an async iterable of them");
+  let completed = false;
+  try {
+    for (;;) {
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+      const chunk = await awaitWithAbort(Promise.resolve(iterator.next()), signal);
+      if (chunk.done) { completed = true; return; }
+      yield chunk.value;
+    }
+  } finally {
+    // A custom iterator can ignore abort or stall its cleanup. Request closure,
+    // consume any rejection, and let the caller's cancellation finish promptly.
+    if (!completed) {
+      try { void Promise.resolve(iterator.return?.()).catch(() => {}); } catch {}
+    }
+  }
 }
 
 /**
@@ -121,7 +138,7 @@ const FILE_TRANSPORT = {
       const answer = options.readFile
         ? await options.readFile(entry.url, options.signal)
         : streamFile(entry.url, options.signal);
-      bytes = await readBoundedStream(chunksOf(answer), entry, limits, (chunk) => hash.update(chunk));
+      bytes = await readBoundedStream(chunksOf(answer, options.signal), entry, limits, (chunk) => hash.update(chunk));
     } catch (cause) {
       // A `{stage}` thrown by the bounded reader is already classified — a limit refusal is not a
       // read failure, and relabelling it would collapse two stages the taxonomy keeps apart.
@@ -136,12 +153,6 @@ const FILE_TRANSPORT = {
  * What each Node file door reads. Measured with a runtime census over the whole suite — 247 door
  * invocations across four doors — rather than by scanning, and cross-checked against the declared
  * option types in this file.
- *
- * **`readStringsManifest` DECLARES `signal` AND IGNORES IT**, which is recorded here rather than
- * quietly fixed: the body contains zero occurrences of it and `file.readFile()` is called with no
- * argument, so a pre-aborted signal resolves normally. It stays in the accepted set because
- * refusing a name this door's own type declares would be a worse answer than an inert option; making
- * it bite is a behaviour change of its own.
  */
 const NODE_FILE_OPTIONS = /** @type {const} */ (["limits", "partialFailure", "readFile", "signal"]);
 const READ_MANIFEST_OPTIONS = /** @type {const} */ (["limits", "signal"]);
@@ -173,14 +184,20 @@ export async function readStringsManifest(path, options = {}) {
   refuseNetworkOptions(options);
   options = refuseUnknownOptions("readStringsManifest", options, READ_MANIFEST_OPTIONS, NODE_NEAR_MISSES);
 
-  const url = path instanceof URL ? path : (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path)
-    ? new URL(path) : pathToFileURL(path));
+  // A single-letter prefix is a Windows drive, including C:// paths. A colon
+  // can also occur in a relative filename. Explicit URL objects are unambiguous.
+  let url;
+  if (path instanceof URL) url = path;
+  else if (/^(?:file:|https?:|[a-z][a-z\d+.-]+:\/\/)/i.test(path)) url = new URL(path);
+  else url = pathToFileURL(path);
   if (url.protocol !== "file:")
     throw configurationError(
       `readStringsManifest reads a filesystem path or a \`file:\` URL, not '${url.protocol}'. Fetch ` +
       `the bytes and hand them to \`parseStringsManifest\` instead`);
 
+  const { signal } = options;
   const limits = resolveLimits(options.limits);
+  if (signal?.aborted) throw signal.reason ?? new Error("aborted");
   const file = await open(fileURLToPath(url), "r");
   try {
     // Bounded the same way a catalog is, and by the same number: a manifest is caller-supplied input
@@ -190,11 +207,32 @@ export async function readStringsManifest(path, options = {}) {
     if (size > limits.maximumInputBytes)
       throw new RangeError(
         `${url.href}: manifest is ${size} bytes, over the maximum of ${limits.maximumInputBytes}`);
-    const bytes = new Uint8Array((await file.readFile()).buffer);
+    // A file may grow after stat. Read only the budget plus one sentinel byte so
+    // the parser retains its size-limit diagnostic without allocating the rest.
+    const chunks = [];
+    let total = 0;
+    while (total <= limits.maximumInputBytes) {
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+      const chunk = Buffer.allocUnsafe(Math.min(8192, limits.maximumInputBytes - total + 1));
+      // FileHandle.read has no signal option. Let this bounded read settle before
+      // checking cancellation and closing its handle in finally.
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, null);
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+    }
+    const bytes = Buffer.concat(chunks, total);
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
     return parseStringsManifest(bytes, { limits, source: url.href });
   } finally {
     await file.close();
   }
+}
+
+/** @param {LoadStringsFromFilesOptions} options @param {string} door */
+function fileOptions(options, door) {
+  return { ...snapshotLoadOptions(options, door), readFile: options.readFile };
 }
 
 /**
@@ -206,16 +244,7 @@ export async function readStringsManifest(path, options = {}) {
 export async function loadStringsFromFiles(manifest, lookupLocale, options = {}) {
   refuseNetworkOptions(options);
   options = refuseUnknownOptions("loadStringsFromFiles", options, NODE_FILE_OPTIONS, NODE_NEAR_MISSES);
-  requirePartialFailurePolicy(options.partialFailure, "loadStringsFromFiles");
-
-  // PROJECTED to `fetchSet`'s own surface, which now refuses a member it does not read: handing it
-  // this door's whole options object would refuse the caller's documented transport options.
-  const plan = fetchSet(manifest, lookupLocale, { limits: options.limits });
-  const loaded = await runPlan(manifest, plan, options, FILE_TRANSPORT);
-  return markVerifiedLoad(Object.freeze({
-    ...loaded,
-    coverage: Object.freeze({ kind: "lookup", lookupLocale: normalizeTag(lookupLocale) }),
-  }));
+  return loadLookup(manifest, lookupLocale, fileOptions(options, "loadStringsFromFiles"), FILE_TRANSPORT);
 }
 
 /**
@@ -226,11 +255,9 @@ export async function loadStringsFromFiles(manifest, lookupLocale, options = {})
 export async function loadEntireManifestFromFiles(manifest, options = {}) {
   refuseNetworkOptions(options);
   options = refuseUnknownOptions("loadEntireManifestFromFiles", options, NODE_FILE_OPTIONS, NODE_NEAR_MISSES);
-  requirePartialFailurePolicy(options.partialFailure, "loadEntireManifestFromFiles");
-
-  const validated = validateStringsManifest(manifest, { limits: options.limits });
-  const loaded = await runPlan(manifest, wholeManifestPlan(validated), options, FILE_TRANSPORT);
-  return markVerifiedLoad(Object.freeze({ ...loaded, coverage: Object.freeze({ kind: "entire-manifest" }) }));
+  const snapshot = fileOptions(options, "loadEntireManifestFromFiles");
+  const validated = validateStringsManifest(manifest, { limits: snapshot.limits });
+  return loadEntireValidatedManifest(validated, snapshot, FILE_TRANSPORT);
 }
 
 /**
@@ -273,33 +300,20 @@ export async function loadStringsFromDirectory(directory, options) {
   // ONLY on the calls that reach it, which is why this door needs its own arm below.
   refuseNetworkOptions(options);
   options = refuseUnknownOptions("loadStringsFromDirectory", options, DIRECTORY_DOOR_OPTIONS, NODE_NEAR_MISSES);
+  const snapshot = fileOptions(options, "loadStringsFromDirectory");
+  if (snapshot.signal?.aborted) throw snapshot.signal.reason ?? new Error("aborted");
 
   const path = directoryPath(directory);
 
-  // **TWO PROJECTIONS, AND BOTH ARE LOAD-BEARING.** This door's surface is the union of two narrower
-  // ones, and it used to hand its WHOLE options object to each half. Once each half refuses what it
-  // does not know, that forward makes the composed door refuse its own caller: measured, forwarding
-  // wholesale reds five tests — `no-global-catalog-cache`, `node-directory-manifest` and
-  // `load-abort`, the last of which does not even name the cause, it TIMES OUT after two seconds
-  // because the read it waits for never starts.
-  //
-  // Projecting only the file half (the obvious one-line fix) is WORSE THAN THE DISEASE: it drops
-  // `fetch` before it can reach `FILE_TRANSPORT.preflight`, so `loadStringsFromDirectory(dir,
-  // { …, fetch })` — refused today with a remedy — would LOAD SILENTLY. The whole suite stays green
-  // over that, because the only bespoke-`fetch` test drives a different door. Hence the explicit
-  // refusal above rather than an exclusion.
+  // The generator accepts discovery options and returns a validated manifest.
+  // Use that snapshot for the disk read with the caller's loading limits.
   const manifest = await createStringsManifestFromDirectory(path, {
     catalogVersion: options.catalogVersion,
     fallbackLocale: options.fallbackLocale,
     ...(options.tiebreakerLocalesByLanguageCode === undefined ? {} : { tiebreakerLocalesByLanguageCode: options.tiebreakerLocalesByLanguageCode }),
-    ...(options.limits === undefined ? {} : { limits: options.limits }),
+    limits: snapshot.limits,
     ...(options.maximumDiscoveryEntries === undefined
       ? {} : { maximumDiscoveryEntries: options.maximumDiscoveryEntries }),
   });
-  return loadEntireManifestFromFiles(manifest, {
-    ...(options.readFile === undefined ? {} : { readFile: options.readFile }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-    ...(options.partialFailure === undefined ? {} : { partialFailure: options.partialFailure }),
-    ...(options.limits === undefined ? {} : { limits: options.limits }),
-  });
+  return loadEntireValidatedManifest(manifest, snapshot, FILE_TRANSPORT);
 }

@@ -154,7 +154,7 @@ const REBASELINES_ORIGIN = "4f1b2eb3ceef3f5de7deb859d2b5fdb24445d58c81f4d5c36fa9
  * them. Move it forward once per landed batch — a deliberate edit, like the origin.
  * @type {{ index: number, sha256: string } | undefined}
  */
-const REBASELINES_FROZEN_THROUGH = { index: 36, sha256: "d72660fa73513cb47c7f73a5bbd2e1b14e461f1f4befdd0e54ec862387c01a79" };
+const REBASELINES_FROZEN_THROUGH = { index: 39, sha256: "7f6fb603f3b4feadd18f6627f73593217097aa5ee67b9814468290e47a3c0a0f" };
 
 const RECORD = "measurements/scenario-6.json";
 const REQUESTS = "requests per render";

@@ -1,0 +1,3 @@
+# Shared conformance profiles are verified against SHA-256 digests of their published bytes.
+test/fixtures/*.json text eol=lf
+tools/lookup-diff/selection-vector-updates.json text eol=lf

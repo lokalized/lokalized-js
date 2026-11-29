@@ -18,6 +18,7 @@
  * lets `lokalized/parse` be loader-faithful without changing what `createStrings` reports.
  */
 
+import { isReadonlyMap } from "./readonly-map.js";
 import { isValidIdentifier, placeholderNamesIn } from "./interpolate.js";
 import { configurationError } from "./configuration-error.js";
 import {
@@ -1603,7 +1604,7 @@ function buildDefinitionFromInput(session, rootKey, key, declarationPath, input,
     // A `Map` is the shape plan 4.3 recommends whenever placeholder names come from a generated or
     // untrusted source, so it is accepted here rather than only tolerated at lookup time.
     const entries =
-      supplied instanceof Map
+      isReadonlyMap(supplied)
         ? [...supplied.entries()]
         : isObject(supplied)
           ? Object.keys(supplied).map((name) => /** @type {[string, unknown]} */ ([name, supplied[name]]))

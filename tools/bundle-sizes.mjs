@@ -28,7 +28,7 @@
  * WHAT IS GATED AND WHAT IS REPORTED, and the split is measured rather than chosen:
  *
  *   minified bytes   GATED. esbuild's output is a pure function of its input and its version, and
- *                    the version is pinned exactly in `devDependencies`.
+ *                    the version is pinned exactly for the catalog compiler.
  *   brotli bytes     GATED, and the README's GZIP COLUMN WAS REPLACED BY IT ON A MEASUREMENT. One
  *                    byte-identical bundle (sha256 cbef15c7…, 317,235 B) compressed on node 20.20.2,
  *                    22.14.0, 24.10.0, 24.18.0, 24.20.0 and 26.5.0 — five zlib versions and two
@@ -502,9 +502,9 @@ for (const anchor of ANCHORS) {
 // pin itself: a caret would let `npm install` move esbuild, and every number in the table would
 // move with it on somebody else's checkout while the file that records them stayed untouched.
 // Measured: 0.24.2 and 0.28.2 disagree on the root bundle by 9 bytes and on `negotiate` by 161.
-const pinned = pkg.devDependencies?.esbuild;
+const pinned = pkg.optionalDependencies?.esbuild;
 if (!/^\d+\.\d+\.\d+$/.test(pinned ?? ""))
-  problems.push(`devDependencies.esbuild is '${pinned}'; it must be an exact version, because a range` +
+  problems.push(`optionalDependencies.esbuild is '${pinned}'; it must be an exact version, because a range` +
     ` lets the bundler move under a table nothing would re-record`);
 else if (pinned !== esbuild.version)
   problems.push(`package.json pins esbuild ${pinned} and this checkout has ${esbuild.version};` +

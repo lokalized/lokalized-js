@@ -22,7 +22,7 @@
  *
  *   node tools/release-check.mjs
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -128,12 +128,95 @@ try {
   }), "utf8");
   execFileSync("npm", ["install", "--no-audit", "--no-fund", "--silent"], { cwd: app, encoding: "utf8" });
 
+  // Exercise npm's installed binary and the browser module it generated from the consumer's files.
+  const catalogs = join(app, "catalogs");
+  mkdirSync(catalogs);
+  writeFileSync(join(catalogs, "en.json"), JSON.stringify({ Welcome: "Hello, {{name}}", NextStep: "Continue" }));
+  writeFileSync(join(catalogs, "fr.json"), JSON.stringify({ Welcome: "Bonjour, {{name}}" }));
+  execFileSync("npm", ["exec", "--offline", "--", "lokalized", "compile",
+    "--catalogs", "catalogs", "--out", "browser-strings", "--fallback", "en"], { cwd: app, encoding: "utf8" });
+  const compiledGreeting = execFileSync(process.execPath, ["--input-type=module", "-e",
+    'import assert from "node:assert/strict";\n' +
+    'import { loadStrings } from "./browser-strings/strings.js";\n' +
+    'const strict = await loadStrings("fr", { strict: true });\n' +
+    'const soft = await loadStrings("fr");\n' +
+    'assert.equal(soft.get("NextStep", undefined, { strict: true }), "Continue");\n' +
+    'assert.equal(strict.get("Hello, {{name}}", { name: "Ada" }, { strict: false }), "Hello, Ada");\n' +
+    'assert.throws(() => strict.get("Missing"), { code: "MISSING_TRANSLATION" });\n' +
+    'assert.throws(() => soft.get("Missing", undefined, { strict: true }), { code: "MISSING_TRANSLATION" });\n' +
+    'assert.equal(soft.get("Missing"), "Missing");\n' +
+    'console.log(strict.get("Welcome", { name: "Ada" }));',
+  ], { cwd: app, encoding: "utf8" }).trim();
+  if (compiledGreeting !== "Bonjour, Ada")
+    problems.push(`the installed catalog compiler produced ${JSON.stringify(compiledGreeting)} for the French greeting`);
+
+  writeFileSync(join(app, "bundles.json"), JSON.stringify({
+    flow: { keys: ["Welcome", "NextStep"] }, greeting: { prefixes: ["Wel"] },
+  }));
+  const namedCommand = ["exec", "--offline", "--", "lokalized", "compile", "--catalogs", "catalogs",
+    "--fallback", "en", "--bundles", "bundles.json", "--out", "named"];
+  for (const flags of [[], ["--check"]])
+    execFileSync("npm", [...namedCommand, ...flags], { cwd: app, encoding: "utf8" });
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { loadStrings as loadFlow } from "./named/flow/strings.js";
+    import { loadStrings as loadGreeting } from "./named/greeting/strings.js";
+    const flow = await loadFlow("fr", { strict: true });
+    assert.equal(flow.get("NextStep"), "Continue");
+    const greeting = await loadGreeting("fr", { strict: true });
+    assert.equal(greeting.get("Welcome", { name: "Ada" }), "Bonjour, Ada");
+    assert.throws(() => greeting.get("NextStep"), { code: "MISSING_TRANSLATION" });
+  `], { cwd: app });
+  const lintCommand = ["exec", "--offline", "--", "lokalized", "lint", "--catalogs", "catalogs",
+    "--reference", "en", "--format", "json"];
+  const lint = JSON.parse(execFileSync("npm", lintCommand, { cwd: app, encoding: "utf8" }));
+  if (!lint.ok || lint.diagnostics.length !== 1 || lint.diagnostics[0].code !== "MISSING_KEY" || lint.diagnostics[0].key !== "NextStep")
+    problems.push("the installed linter did not identify the French fallback key");
+  const complete = spawnSync("npm", [...lintCommand, "--require-complete", "fr"], { cwd: app, encoding: "utf8" });
+  if (complete.status !== 1 || JSON.parse(complete.stdout).ok !== false)
+    problems.push("the installed linter did not fail required French coverage");
+
+  const bookCommand = ["exec", "--offline", "--", "lokalized", "compile", "--example", "books", "--out", "books"];
+  execFileSync("npm", bookCommand, { cwd: app, encoding: "utf8" });
+  execFileSync("npm", [...bookCommand, "--check"], { cwd: app, encoding: "utf8" });
+  const booksPage = join(app, "books");
+  // CI can check installed-package output from a linked workspace checkout.
+  execFileSync(process.execPath, [join(root, "compiler/cli.mjs"), "compile", "--example", "books",
+    "--out", booksPage, "--check"], { cwd: app, encoding: "utf8" });
+  const html = readFileSync(join(booksPage, "index.html"), "utf8");
+  const pageImport = /import\(\s*["'](\.\/[^"']+\.js)["']\s*\)/.exec(html);
+  if (!pageImport) {
+    problems.push("the generated books page did not reference a local JavaScript module");
+  } else {
+    const renderedBooks = execFileSync(process.execPath, ["--input-type=module", "-e",
+      `import { loadStrings } from ${JSON.stringify(pageImport[1])};\n` +
+      'const strings = await loadStrings("pt-BR");\n' +
+      'console.log(JSON.stringify([0, 1, 3].map(bookCount => strings.get("I read {{bookCount}} books.", { bookCount }))));',
+    ], { cwd: booksPage, encoding: "utf8" }).trim();
+    if (renderedBooks !== JSON.stringify(["Não li nenhum livro.", "Li 1 livro.", "Li 3 livros."]))
+      problems.push(`the installed books page rendered ${renderedBooks} for counts 0, 1 and 3`);
+  }
+  const editedPage = html + "\n<!-- Test local modification -->\n";
+  writeFileSync(join(booksPage, "index.html"), editedPage);
+  const stale = spawnSync("npm", [...bookCommand, "--check"], { cwd: app, encoding: "utf8" });
+  if (stale.status !== 1 || !/Stale: .*index\.html/.test(stale.stderr ?? ""))
+    problems.push("the installed compiler did not report the modified index.html as stale");
+  if (readFileSync(join(booksPage, "index.html"), "utf8") !== editedPage)
+    problems.push("the installed compiler overwrote the modified page in --check mode");
+
   /* 2. every documented import, from the installed copy, actually running */
   const specifiers = Object.keys(pkg.exports)
     .filter((key) => key !== "./package.json")
     .map((key) => (key === "." ? "lokalized" : `lokalized/${key.slice(2)}`));
   writeFileSync(join(app, "esm.mjs"),
     `${specifiers.map((s, i) => `import * as m${i} from ${JSON.stringify(s)};`).join("\n")}\n` +
+    `import assert from "node:assert/strict";\n` +
+    `import { parseLanguageRanges } from "lokalized/negotiate";\n` +
+    `import { createLocaleMatcher } from "./node_modules/lokalized/dist/browser/negotiate.js";\n` +
+    `const matcher = createLocaleMatcher({ fallbackLocale: "fr", supportedLocales: ["fr", "he", "he-GB"], tiebreakerLocalesByLanguageCode: { he: ["he", "he-GB"] } });\n` +
+    `const parsed = parseLanguageRanges("iw-GB");\n` +
+    `assert.equal(matcher.matchForLanguageRanges(parsed).locale, "he-GB");\n` +
+    `assert.equal(matcher.matchForLanguageRanges([...parsed]).locale, "he");\n` +
     `import { createStrings } from "lokalized";\n` +
     `const s = createStrings({ localizedStringSupplier: () => ({ en: { K: "Hello, {{n}}" }, fr: { K: "Bonjour, {{n}}" } }),
 ` +
@@ -161,8 +244,21 @@ try {
       target: "es2022", noEmit: true, skipLibCheck: true },
   }), "utf8");
   writeFileSync(join(app, "consumer.ts"),
+    `import { loadStrings as loadGreeting, type TypedStrings, type MessageInputs, type MessageKey, type SupportedLocale } from "./named/greeting/strings.js";\n` +
+    `const french: SupportedLocale = "fr";\n` +
+    `const typedGreeting: TypedStrings = await loadGreeting(french);\n` +
+    `const welcome: MessageKey = "Welcome";\n` +
+    `const welcomeInputs: MessageInputs[typeof welcome] = { name: "Ada" };\n` +
+    `typedGreeting.get(welcome, welcomeInputs);\n` +
+    `// @ts-expect-error This key belongs only to the flow bundle\n` +
+    `typedGreeting.get("NextStep");\n` +
+    `// @ts-expect-error Welcome reads the caller's name\n` +
+    `typedGreeting.get(welcome, { nom: "Ada" });\n` +
+    `import { loadStrings, supportedLocales } from "./browser-strings/strings.js";\n` +
+    `import { decimal, pluralOperands, GENDER_FEMININE as compiledGender, PHONETIC_VOWEL as compiledVowel } from "./browser-strings/values.js";\n` +
+    `const locales: readonly string[] = supportedLocales;\n` +
     `import { createStrings, forLocaleMatch } from "lokalized/core";\n` +
-    `import type { Strings, LocaleMatchResult, TranslationFailure } from "lokalized/core";\n` +
+    `import type { Strings, LocaleMatchResult, Placeholders, TranslationFailure } from "lokalized/core";\n` +
     `import type { TranslationResult, TranslationResultStatus, BidiIsolation, PhoneticResolver, LanguageForm, Phonetic, Cardinality, Ordinality, LocalizedStringWarningHandler } from "lokalized";\n` +
     `import { PHONETIC_VOWEL, GENDER_FEMININE, CARDINALITY_ONE, ORDINALITY_ONE } from "lokalized";\n` +
     `import { LocalizedStringLoadingError } from "lokalized/load";\n` +
@@ -173,6 +269,10 @@ try {
     `const m: LocaleMatchResult = createLocaleMatcher({ fallbackLocale: "en", supportedLocales: ["en", "fr"] }).matchFor("fr-CA");\n` +
     `export const out = s.get("K", {}, forLocaleMatch(m));\n` +
     `const result: TranslationResult = s.getResult("K");\n` +
+    `function translateWithMap(values: ReadonlyMap<string, unknown>): [string, string, TranslationResult] {\n` +
+    `  const placeholders: Placeholders = values;\n` +
+    `  return [s.get("K", placeholders), s.t("K", placeholders), s.getResult("K", placeholders)];\n` +
+    `}\n` +
     `const status: TranslationResultStatus = result.status;\n` +
     `const isolation: BidiIsolation = "always";\n` +
     `const phonetic: Phonetic = PHONETIC_VOWEL;\n` +
@@ -180,6 +280,21 @@ try {
     `const ordinal: Ordinality = ORDINALITY_ONE;\n` +
     `const form: LanguageForm = GENDER_FEMININE;\n` +
     `const resolver: PhoneticResolver = () => phonetic;\n` +
+    `const compiled = await loadStrings("fr", { bidiIsolation: isolation, phoneticResolver: resolver });\n` +
+    `const greeting: string = compiled.get("Welcome", { name: "Ada" });\n` +
+    `const fallback: string = compiled.get("NextStep", undefined, { strict: true });\n` +
+    `// @ts-expect-error Per-call strictness is a boolean\n` +
+    `compiled.get("Welcome", {}, { strict: "true" });\n` +
+    `void compiled.get("Count", { amount: decimal("1.00"), compact: pluralOperands("1", { compactExponent: 3 }), gender: compiledGender });\n` +
+    `void loadStrings("fr", { phoneticResolver: () => compiledVowel });\n` +
+    `// @ts-expect-error Exact decimals take their original text to retain visible digits\n` +
+    `void decimal(1);\n` +
+    `// @ts-expect-error Locale selection requires a tag string\n` +
+    `void loadStrings(42);\n` +
+    `// @ts-expect-error Compiled strings use the SDK's isolation modes\n` +
+    `void loadStrings("fr", { bidiIsolation: "unknown" });\n` +
+    `// @ts-expect-error Message keys are strings\n` +
+    `compiled.get(42);\n` +
     `const warnings: LocalizedStringWarningHandler = warning => { void warning.type; };\n` +
     `void [status, isolation, cardinal, ordinal, form, resolver, warnings, LocalizedStringLoadingError];\n` +
     `// @ts-expect-error A phonetic resolver must return a phonetic form\n` +
@@ -315,8 +430,8 @@ try {
   // published copy yet.** What IS checkable today is the half that will still matter after the
   // first publish: the copy inside the tarball must equal the working tree's, and the working
   // tree's must equal what regenerating produces. A report that ships describing a DIFFERENT build
-  // than the one in the tarball is the failure mode worth catching, and `prepack` generating it
-  // last is what makes the two agree — this asserts that rather than trusting the ordering.
+  // than the one in the tarball is the failure mode worth catching. Release verification
+  // checks the tracked reports against the reference sources separately from packing them.
   for (const path of ["measurements/lokalized-parity.json", "DIVERGENCES.md"]) {
     if (!files.includes(path)) { problems.push(`${path} is not in the packed tarball`); continue; }
     const packedCopy = readFileSync(join(installed, path), "utf8");

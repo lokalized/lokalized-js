@@ -68,7 +68,7 @@ const HISTORY_ORIGIN = "348eea727da03e20c728cddb2317d7a864060b888f3383aa66395fff
  * forward once per landed batch — a deliberate edit, like the origin.
  * @type {{ index: number, sha256: string } | undefined}
  */
-const HISTORY_FROZEN_THROUGH = { index: 72, sha256: "5fa20532c4eda52df2c6dd84820600fad44fd85feb81e2898b99a8885c4030b6" };
+const HISTORY_FROZEN_THROUGH = { index: 79, sha256: "5470de889f558b04ccc0f86b0c4bb036498437b4f3d807cf12484fcda34969c8" };
 
 const isCount = (/** @type {unknown} */ n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
 

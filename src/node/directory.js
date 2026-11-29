@@ -57,7 +57,13 @@ export function readStringsFromDirectory(directory, options = {}) {
   /** @type {{ tag: string, value: ParsedStringsFile }[]} */
   const discovered = [];
 
-  for (const entry of discoverCatalogFiles(directory, { maximumDiscoveryEntries })) {
+  for (const entry of discoverCatalogFiles(directory, {
+    maximumDiscoveryEntries,
+    maximumReadBytes: () => Math.min(
+      session.limits.maximumInputBytes,
+      session.limits.maximumTotalInputBytes - session.inputBytes,
+    ),
+  })) {
     const parsed = parseStringsWithSession(
       entry.bytes,
       {

@@ -46,11 +46,49 @@ import { LoadingSession, resolveLimits } from "../internal/catalog.js";
 // whole load. Reaching the shared body is what lets each planned file be MEASURED against its own
 // session and the totals reconciled afterwards.
 import { parseStringsWithSession } from "../internal/parse-file.js";
-import { localeConfigurationForManifest, validateStringsManifest } from "./manifest.js";
+import { configurationForValidatedManifest, validateStringsManifest } from "./manifest.js";
+import { normalizeManifestTag } from "./manifest-locale.js";
+import { lookupPlan } from "./planning.js";
+import { markVerifiedLoad } from "../internal/runtime-metadata.js";
 import { LOKALIZED_ERROR_TOKEN, LokalizedError } from "../internal/lokalized-error.js";
 import { configurationError } from "../internal/configuration-error.js";
 
+/** Capture the mutable caller configuration once, before the first asynchronous read.
+ * Keep the signal itself so aborting the original controller continues to cancel the load.
+ * @param {Pick<import("./index.js").LoadStringsOptions, "limits" | "partialFailure" | "signal">} options
+ * @param {string} door
+ */
+export function snapshotLoadOptions(options, door) {
+  const { partialFailure, signal } = options;
+  requirePartialFailurePolicy(partialFailure, door);
+  return { partialFailure, signal, limits: resolveLimits(options.limits) };
+}
+
 const MAXIMUM_ACTIVE_READS = 8;
+
+/**
+ * Stop waiting even if an injected transport ignores cancellation. Both handlers
+ * stay attached to the original work, so a late rejection is still consumed.
+ * @template T
+ * @param {Promise<T>} work @param {AbortSignal | undefined} signal
+ * @returns {Promise<T>}
+ */
+export function awaitWithAbort(work, signal) {
+  if (!signal) return work;
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", onAbort);
+    const onAbort = () => {
+      cleanup();
+      reject(signal.reason ?? new Error("aborted"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(
+      (value) => { cleanup(); resolve(value); },
+      (error) => { cleanup(); reject(error); },
+    );
+    if (signal.aborted) onAbort();
+  });
+}
 
 /** @param {unknown} policy @param {string} door */
 export function requirePartialFailurePolicy(policy, door) {
@@ -146,10 +184,11 @@ export const hex = (buffer) =>
  * @param {(chunk: Uint8Array) => void} [onChunk]
  */
 export async function readBoundedStream(chunks, entry, limits, onChunk) {
-  /** @type {Uint8Array[]} */
-  const retained = [];
+  let bytes = new Uint8Array(0);
+  const maximum = Math.min(limits.maximumInputBytes, entry.expectedDecodedBytes ?? limits.maximumInputBytes);
   let total = 0;
   for await (const value of chunks) {
+    const offset = total;
     total += value.length;
     if (total > limits.maximumInputBytes)
       throw { stage: "limit", cause: new RangeError(`${entry.locale}: body exceeds the maximum of ${limits.maximumInputBytes} bytes`) };
@@ -157,22 +196,27 @@ export async function readBoundedStream(chunks, entry, limits, onChunk) {
     // declared size rather than after the whole thing has been accepted.
     if (entry.expectedDecodedBytes !== undefined && total > entry.expectedDecodedBytes)
       throw { stage: "limit", cause: new RangeError(`${entry.locale}: body is longer than the declared ${entry.expectedDecodedBytes} bytes`) };
-    onChunk?.(value);
-    retained.push(value);
+    // Readers may refill a scratch buffer after yielding it. Copy once on arrival
+    // and hash the same owned bytes the parser will read.
+    if (total > bytes.length) {
+      const grown = new Uint8Array(Math.min(maximum, Math.max(total, bytes.length * 2)));
+      grown.set(bytes);
+      bytes = grown;
+    }
+    bytes.set(value, offset);
+    onChunk?.(bytes.subarray(offset, total));
   }
   if (entry.expectedDecodedBytes !== undefined && total !== entry.expectedDecodedBytes)
     throw { stage: "limit", cause: new RangeError(`${entry.locale}: body is ${total} bytes, not the declared ${entry.expectedDecodedBytes}`) };
 
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of retained) { bytes.set(chunk, offset); offset += chunk.length; }
-  return bytes;
+  return bytes.subarray(0, total);
 }
 
 /** One planned file, start to finish. Throws `{stage, cause}` so the caller can build a LoadFailure. */
 async function loadOne(/** @type {FetchEntry} */ entry, /** @type {any} */ options,
   /** @type {any} */ limits, /** @type {LoadTransport} */ transport) {
   const { bytes, digest } = await transport.read(entry, options, limits);
+  if (options.signal?.aborted) throw options.signal.reason ?? new Error("aborted");
 
   // BEFORE decoding. The publisher hashed this same representation.
   if (digest !== entry.sha256)
@@ -232,17 +276,28 @@ function tiebreakersForLoaded(declared, loadedTags) {
 }
 
 /**
- * @param {StringsManifestV1} manifest @param {readonly FetchEntry[]} plan
+ * @param {StringsManifestV1} manifest @param {string} lookupLocale
  * @param {any} options @param {LoadTransport} transport
  */
-export async function runPlan(manifest, plan, options, transport) {
-  requirePartialFailurePolicy(options.partialFailure, "runPlan");
-    // PROJECTED to the validator's own surface. Forwarding a loader's whole options object
-    // makes the validator refuse `fetch`/`readFile`/`signal` — a door refusing its own caller
-    // for using that caller's documented options. Measured: leaving these wholesale reds 270
-    // tests, 130 of them on `fetch` alone.
+export async function loadLookup(manifest, lookupLocale, options, transport) {
   const validated = validateStringsManifest(manifest, { limits: options.limits });
-  const limits = resolveLimits(options.limits);
+  const lookup = normalizeManifestTag(lookupLocale);
+  const loaded = await runPlan(validated, lookupPlan(validated, lookup), options, transport);
+  return markVerifiedLoad(Object.freeze({ ...loaded, coverage: Object.freeze({ kind: "lookup", lookupLocale: lookup }) }));
+}
+
+/** @param {StringsManifestV1} validated @param {any} options @param {LoadTransport} transport */
+export async function loadEntireValidatedManifest(validated, options, transport) {
+  const loaded = await runPlan(validated, wholeManifestPlan(validated), options, transport);
+  return markVerifiedLoad(Object.freeze({ ...loaded, coverage: Object.freeze({ kind: "entire-manifest" }) }));
+}
+
+/**
+ * @param {StringsManifestV1} validated @param {readonly FetchEntry[]} plan
+ * @param {any} options @param {LoadTransport} transport
+ */
+async function runPlan(validated, plan, options, transport) {
+  const { limits } = options;
 
   // PREFLIGHTED BEFORE ANY CATALOG I/O.
   transport.preflight(options, plan);
@@ -325,7 +380,10 @@ export async function runPlan(manifest, plan, options, transport) {
     results.fill(null);
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(MAXIMUM_ACTIVE_READS, plan.length) }, worker));
+    await awaitWithAbort(
+      Promise.all(Array.from({ length: Math.min(MAXIMUM_ACTIVE_READS, plan.length) }, worker)),
+      options.signal,
+    );
   } catch (thrown) {
     release();
     throw thrown;
@@ -390,7 +448,7 @@ export async function runPlan(manifest, plan, options, transport) {
   //
   // A file that busts a budget BY ITSELF is a different thing and keeps its old behaviour: it is that
   // file's failure, it is reported at stage `parse`, and `allow-partial` may still serve the rest.
-  const aggregate = new LoadingSession(options.limits);
+  const aggregate = new LoadingSession(limits);
   for (let index = 0; index < results.length; ++index) {
     const row = results[index];
     if (!row || !row.ok) continue;
@@ -468,7 +526,7 @@ export async function runPlan(manifest, plan, options, transport) {
     // `createStrings({ loaded })` recomputes the fetch plan from it (plan 3.4:727); without it the
     // recorded plan can only be believed, and for a PARTIAL load a walk over just the catalogs that
     // arrived would not even be the same walk.
-    manifestLocaleConfiguration: localeConfigurationForManifest(validated),
+    manifestLocaleConfiguration: configurationForValidatedManifest(validated),
     catalogIdentity: Object.freeze({
       catalogVersion: validated.catalogVersion,
       catalogFingerprint: validated.catalogFingerprint,

@@ -22,7 +22,8 @@ import {
 	languageScriptForLikelySubtag,
 	likelySubtagFor,
 } from "./locale-cldr.js";
-import { javaSplit, jdkLanguageSubtag, jdkLanguageTag, parseJdkTag, renderJdkTag } from "./locale-jdk-tag.js";
+import { isReadonlyMap } from "./readonly-map.js";
+import { LOCALE_INGRESS_DESCRIPTION, requireJdkWellFormedLocale, javaSplit, jdkLanguageSubtag, jdkLanguageTag, parseJdkTag, renderJdkTag } from "./locale-jdk-tag.js";
 import { decodeIdentityEquivalents, decodeRegionVariantEquivalents } from "../data/iana-identity-equivalents.js";
 
 /**
@@ -672,7 +673,9 @@ function semanticLanguageRangeForDerivedMatching(range, knownTag, containsWildca
  * @property {number} semanticDepth
  * @property {string | null} canonicalRange
  * @property {string[] | null} canonicalRangeSubtags
+ * @property {string[] | null} fallbackChainTags
  * @property {string[] | null} fallbackChainCanonicalTags
+ * @property {Set<string> | null} canonicalFallbackIdentities
  * @property {string | null} requestedLikelyLanguageScript
  * @property {string | null} requestedPrimary
  */
@@ -711,7 +714,9 @@ function memberStaticsFor(range, weight, rangeEquivalents) {
 		semanticDepth: 0,
 		canonicalRange: null,
 		canonicalRangeSubtags: null,
+		fallbackChainTags: null,
 		fallbackChainCanonicalTags: null,
+		canonicalFallbackIdentities: null,
 		requestedLikelyLanguageScript: null,
 		requestedPrimary: null,
 	};
@@ -721,8 +726,9 @@ function memberStaticsFor(range, weight, rangeEquivalents) {
 		const canonicalRange = canonicalLanguageTag(semanticRange);
 		member.canonicalRange = canonicalRange;
 		member.canonicalRangeSubtags = javaSplit(canonicalRange);
-		member.fallbackChainCanonicalTags =
-			fallbackLocaleTagsFor(jdkLanguageTag(semanticRange)).map((tag) => canonicalLanguageTag(tag));
+		member.fallbackChainTags = fallbackLocaleTagsFor(jdkLanguageTag(semanticRange));
+		member.fallbackChainCanonicalTags = member.fallbackChainTags.map((tag) => canonicalLanguageTag(tag));
+		member.canonicalFallbackIdentities = canonicalFallbackIdentities(semanticRange);
 		member.requestedLikelyLanguageScript = languageScriptForLikelySubtag(semanticRange);
 		member.requestedPrimary = normalizedLanguageCode(javaSplit(semanticRange)[0] ?? "");
 	}
@@ -758,6 +764,109 @@ function supportedLocaleStaticsFor(languageTag) {
 		likelyLanguageScript: languageScriptForLikelySubtag(languageTag),
 		normalizedLanguage: normalizedLanguage.length === 0 ? null : normalizedLanguage,
 	};
+}
+
+/**
+ * Java accepts a primary-language subtag for each key, and rejects two supplied
+ * spellings of the same CLDR language before either can overwrite the other.
+ * @param {string} code
+ * @param {Map<string, string>} spellings
+ * @param {(message: string) => Error} [error]
+ */
+export function claimTiebreakerLanguageCode(code, spellings, error = (message) => new RangeError(message)) {
+	if (typeof code !== "string" || (code !== "" && !/^[a-z]{2,8}$/i.test(code)))
+		throw error(`Tiebreaker language code '${code}' must be a well-formed primary language subtag`);
+	const language = primaryLanguage(code);
+	if (!language)
+		throw error(`Tiebreaker language code '${code}' must identify a primary language`);
+	if (spellings.has(language))
+		throw error(`Tiebreaker language codes '${spellings.get(language)}' and '${code}' both normalize to '${language}'`);
+	spellings.set(language, code);
+	return language;
+}
+
+/** Java list spelling used by configuration diagnostics. @param {readonly string[]} tags */
+export const javaList = (tags) => `[${tags.join(", ")}]`;
+
+/**
+ * Check each supplied order against its supported primary-language group. A
+ * Strings instance also requires an explicit order for every ambiguous group.
+ * Standalone matchers allow omitted groups to use their default ordering.
+ * @param {readonly string[]} supported normalized catalog locale tags
+ * @param {Readonly<Record<string, readonly string[]>> | null} orders
+ * @param {boolean} [requireExplicitOrders]
+ */
+export function validateTiebreakers(supported, orders, requireExplicitOrders = false) {
+	if (!orders && !requireExplicitOrders) return;
+	/** @type {Map<string, Set<string>>} */
+	const groups = new Map();
+	for (const tag of supported) {
+		const language = primaryLanguage(tag);
+		if (!language) continue; // Private-use and undetermined tags match exactly.
+		const group = groups.get(language);
+		if (group) group.add(tag);
+		else groups.set(language, new Set([tag]));
+	}
+
+	// Java checks all key and member identities before comparing any group
+	// with the loaded catalogs. Preserve that order for multi-error inputs.
+	const spellings = new Map();
+	/** @type {Map<string, Set<string>>} */
+	const provided = new Map();
+	for (const [code, locales] of Object.entries(orders ?? {})) {
+		const language = claimTiebreakerLanguageCode(code, spellings);
+		const members = new Set();
+		for (const locale of locales) {
+			if (locale == null)
+				throw new TypeError(`Null tiebreaker locale encountered for language code '${code}'`);
+			const tag = requireJdkWellFormedLocale(normalizeTag(locale), LOCALE_INGRESS_DESCRIPTION.tiebreakerLocale);
+			if (members.has(tag))
+				throw new RangeError(`Duplicate tiebreaker locale '${tag}' encountered for language code '${code}'`);
+			members.add(tag);
+		}
+		provided.set(language, members);
+	}
+	for (const [language, members] of provided) {
+		const loaded = groups.get(language);
+		if (!loaded) throw new RangeError(`Tiebreaker language code '${language}' has no localized strings locales`);
+		const missing = [...loaded].filter((tag) => !members.has(tag)).sort();
+		const unrelated = [...members].filter((tag) => !loaded.has(tag)).sort();
+		if (missing.length || unrelated.length)
+			throw new RangeError(`Tiebreaker locales for language code '${language}' must be an exact permutation of ` +
+				`loaded locales ${javaList([...loaded].sort())}; missing: ${javaList(missing)}; unrelated: ${javaList(unrelated)}`);
+	}
+	if (requireExplicitOrders) {
+		for (const [language, loaded] of groups) {
+			if (loaded.size > 1 && !provided.has(language))
+				throw new RangeError(`You must specify tiebreaker locales via createStrings({ tiebreakerLocalesByLanguageCode }) to resolve ambiguity ` +
+					`for language code '${language}' because localized strings exist for the following locale[s]: ${javaList([...loaded].sort())}`);
+		}
+	}
+}
+
+/**
+ * Freeze the caller's orders. Direct Strings construction keeps the raw keys so it
+ * can report duplicate codes and duplicate locales in Java's per-entry order.
+ * @param {Tiebreakers} supplied
+ * @param {boolean} [normalizeKeys]
+ * @returns {Readonly<Record<string, readonly string[]>> | null}
+ */
+export function snapshotTiebreakers(supplied, normalizeKeys = true) {
+	if (supplied == null) return null;
+	const entries = isReadonlyMap(supplied) ? supplied.entries() : Object.entries(supplied);
+	const spellings = new Map();
+	/** @type {Record<string, readonly string[]>} */
+	const orders = Object.create(null);
+	for (const [code, locales] of entries) {
+		if (code == null) throw new TypeError("A tiebreaker language code must not be null");
+		if (typeof code !== "string") throw new TypeError("A tiebreaker language code must be a string");
+		const key = normalizeKeys ? claimTiebreakerLanguageCode(code, spellings) : code;
+		if (locales == null) throw new TypeError(`Null tiebreaker locale list encountered for language code '${code}'`);
+		if (!Array.isArray(locales))
+			throw new TypeError(`createStrings({ tiebreakerLocalesByLanguageCode }) must map a language code to an array of locale tags; '${code}' maps to something else`);
+		orders[key] = Object.freeze([...locales]);
+	}
+	return Object.freeze(orders);
 }
 
 /**
@@ -862,8 +971,8 @@ export function resolveTiebreakers(tiebreakerLocalesByLanguageCode, sortedSuppor
 	/** @type {Map<string, string[]>} */
 	const resolved = new Map();
 
-	/** @type {[string, string[]][]} */
-	const entries = tiebreakerLocalesByLanguageCode instanceof Map
+	/** @type {[string, readonly string[]][]} */
+	const entries = isReadonlyMap(tiebreakerLocalesByLanguageCode)
 		? [...tiebreakerLocalesByLanguageCode.entries()]
 		: tiebreakerLocalesByLanguageCode == null ? [] : Object.entries(tiebreakerLocalesByLanguageCode);
 
@@ -1004,7 +1113,7 @@ function lookupMatchByLikelySubtag(range, availableLocales, fallbackLocale, tieb
 	if (likelySubtag === null) return null;
 
 	/** @type {string[]} */
-	const matchingLocales = [];
+	let matchingLocales = [];
 
 	for (const locale of availableLocales) {
 		if (hasUndeterminedLanguage(locale)) continue;
@@ -1015,6 +1124,17 @@ function lookupMatchByLikelySubtag(range, availableLocales, fallbackLocale, tieb
 
 	if (matchingLocales.length === 0) return null;
 	if (matchingLocales.length === 1) return matchingLocales[0] ?? null;
+
+	// When the request specifies a region or script, exhaust candidates that preserve its
+	// constraints before choosing a sibling solely by likely language and script.
+	if (range.includes("-")) {
+		const raw = javaSplit(range);
+		const canonical = javaSplit(canonicalLanguageTag(range));
+		const structural = matchingLocales.filter((tag) =>
+			structurallyMatchesSubtags(raw, javaSplit(tag)) ||
+			structurallyMatchesSubtags(canonical, javaSplit(canonicalLanguageTag(tag))));
+		if (structural.length > 0) matchingLocales = structural;
+	}
 
 	const primary = normalizedLanguageCode(javaSplit(range)[0] ?? "");
 	const tiebreakerMatch = lookupMatchByTiebreakers(primary, matchingLocales, tiebreakerLocalesByLanguageCode);
@@ -1036,18 +1156,33 @@ function lookupMatchByFallbackCandidates(range, availableLocales, fallbackLocale
 	if (range.includes("*")) return null;
 
 	const fallbackTags = fallbackLocaleTagsFor(jdkLanguageTag(range));
+	const canonicalFallbacks = canonicalFallbackIdentities(range);
 
-	for (const candidateTag of fallbackTags)
+	for (const candidateTag of fallbackTags) {
 		for (const locale of availableLocales)
 			if (equalsIgnoreCase(locale, candidateTag)) return locale;
 
-	for (const candidateTag of fallbackTags) {
+		// Preserve fallback distance before spelling preference: a canonical equivalent of this
+		// parent is closer than an exact match for a later, less specific parent.
+		if (!canonicalFallbacks.has(lower(canonicalLanguageTag(candidateTag)))) continue;
 		const equivalentMatches = availableLocales.filter((locale) => equivalentTags(locale, candidateTag));
 		const equivalentMatch = preferredLocaleForRange(candidateTag, equivalentMatches, fallbackLocale, tiebreakerLocalesByLanguageCode);
 		if (equivalentMatch !== null) return equivalentMatch;
 	}
 
 	return null;
+}
+
+/**
+ * Canonicalize before truncation so aliases cannot introduce a different region or script after
+ * an explicit subtag has been removed. For example, `prs-GB` means `fa-GB`, but bare `prs` means
+ * `fa-AF`; that donated AF region is not a canonical parent of the original request.
+ * @param {string} requested
+ * @returns {Set<string>}
+ */
+function canonicalFallbackIdentities(requested) {
+	return new Set(fallbackLocaleTagsFor(canonicalLanguageTag(requested))
+		.map((tag) => lower(canonicalLanguageTag(tag))));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1093,7 +1228,9 @@ function languageRangeSpecificityFor(localeStatics, member) {
 	const fallbackChainCanonicalTags = member.fallbackChainCanonicalTags ?? [];
 
 	for (let index = 0; index < fallbackChainCanonicalTags.length; ++index)
-		if (equalsIgnoreCase(localeStatics.canonicalTag, fallbackChainCanonicalTags[index] ?? ""))
+		if (equalsIgnoreCase(localeStatics.languageTag, member.fallbackChainTags?.[index] ?? "") ||
+			(member.canonicalFallbackIdentities?.has(lower(fallbackChainCanonicalTags[index] ?? "")) &&
+				equalsIgnoreCase(localeStatics.canonicalTag, fallbackChainCanonicalTags[index] ?? "")))
 			return specificity(CATEGORY_CLDR_FALLBACK, member.semanticDepth, index);
 
 	const availableLanguageScript = localeStatics.undetermined ? null : localeStatics.likelyLanguageScript;
@@ -1235,9 +1372,10 @@ export function matchForRange(range, weight, supported, fallbackLocale, tiebreak
  * @param {Tiebreakers} [tiebreakerLocalesByLanguageCode] language code -> ordered loaded tags
  * @param {RangeEquivalentResolver} [rangeEquivalents] the IANA equivalence expansion to use; the
  *   reduced inline table when omitted, which a raw range can outgrow — see the resolver's own note
+ * @param {readonly number[]} [sourceIndices] originating header positions for parser-added spellings
  * @returns {LocaleMatchResult}
  */
-export function matchForRanges(languageRanges, supported, fallbackLocale, tiebreakerLocalesByLanguageCode, rangeEquivalents) {
+export function matchForRanges(languageRanges, supported, fallbackLocale, tiebreakerLocalesByLanguageCode, rangeEquivalents, sourceIndices) {
 	// FROZEN HERE, AT THE ONE PLACE A `LocaleMatchResult` IS BUILT, because this is the only function in
 	// the port that constructs one: `matchFor` and `matchForRange` are wrappers over it, and every
 	// public door that hands a match to a caller — `negotiator.matchFor*`, `forLanguageRanges`,
@@ -1575,17 +1713,9 @@ export function matchForRanges(languageRanges, supported, fallbackLocale, tiebre
 		governorMemberIndexByLocale[localeIndex] = bestMemberIndex;
 		governorWeightByLocale[localeIndex] = effectiveWeight;
 
-		// Syntactic ALIAS matches select at the member's own position; semantic and derived matches
-		// select at the group's first-member position, so an interleaved equal-weight range cannot
-		// outrank the group. The `!isSyntactic` disjunct is Java's and is kept verbatim even though the
-		// cell matrix above makes it unreachable — a non-syntactic cell only ever survives FOR the
-		// semantic member, so the first disjunct has already fired. It is dispositioned `excluded` in
-		// the coverage record for exactly that reason, and `test/negotiate.test.js` pins the arm
-		// that IS reachable: a syntactic non-semantic governor selecting at its own index.
-		selectionIndexByLocale[localeIndex] = semanticMember ||
-			!isSyntactic(/** @type {Specificity} */ (bestSpecificity))
-			? representativeIndex
-			: bestMemberIndex;
+		// A generated spelling serves at its source header position. Explicit ranges keep their positions.
+		const index = semanticMember ? representativeIndex : bestMemberIndex;
+		selectionIndexByLocale[localeIndex] = sourceIndices?.[index] ?? index;
 
 		highestEffectiveWeight = Math.max(highestEffectiveWeight, effectiveWeight);
 	}
@@ -1681,10 +1811,15 @@ export function matchForRanges(languageRanges, supported, fallbackLocale, tiebre
 
 		if (served !== null) return localeMatchResult(served);
 
-		// A Java 9 parser may omit an IANA alias a newer runtime materializes as a later exact member.
+		// An IANA identity can name the tag the JDK materializes (zh-cmn and
+		// zh-guoyu both become cmn) or reach outside the CLDR equivalence class.
+		// Other canonical aliases use the same configured order as direct lookup.
+		const materializedTag = member.identities.size > 1 ? jdkLanguageTag(range) : range;
 		for (const locale of languageRangeLocales) {
 			for (const identity of member.identities)
-				if (!equalsIgnoreCase(identity, range) && equalsIgnoreCase(locale, identity)) {
+				if (!equalsIgnoreCase(identity, range) && equalsIgnoreCase(locale, identity) &&
+					(equalsIgnoreCase(identity, materializedTag) || member.canonicalRange === null ||
+						!equalsIgnoreCase(canonicalLanguageTag(locale), member.canonicalRange))) {
 					served = locale;
 					break;
 				}
@@ -1802,6 +1937,7 @@ export function candidateChain(lookupTag, supported, fallbackLocale, tiebreakerL
 
 	/** @type {Set<string>} */
 	const candidates = new Set(fallbackLocaleTagsFor(locale));
+	const canonicalFallbacks = canonicalFallbackIdentities(locale);
 
 	const likelySubtagMatch =
 		lookupMatchByLikelySubtag(locale, sortedSupported, fallbackLocale, resolvedTiebreakers);
@@ -1830,7 +1966,7 @@ export function candidateChain(lookupTag, supported, fallbackLocale, tiebreakerL
 	for (const candidate of candidates) {
 		let attempted = candidate;
 
-		if (!supportedSet.has(candidate)) {
+		if (!supportedSet.has(candidate) && canonicalFallbacks.has(lower(canonicalLanguageTag(candidate)))) {
 			const equivalentLocales = sortedSupported.filter((locale2) => equivalentTags(locale2, candidate));
 			const preferred =
 				preferredLocaleForRange(candidate, equivalentLocales, fallbackLocale, resolvedTiebreakers);

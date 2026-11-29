@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createStrings } from "../src/core/index.js";
+import { ConfigurationError, createStrings } from "../src/core/index.js";
 import { cardinalRangeData } from "../src/data/ranges.js";
 import { ordinalData } from "../src/data/ordinal.js";
 
@@ -105,6 +105,30 @@ describe("optional plural data is registered, not discovered", () => {
     assert.equal(build(catalog, { ordinal: ordinalData }).get("Place", { position: 2 }), "runner-up");
   });
 
+  it("does not require ordinal data for identifiers that resemble ordinal constants", () => {
+    for (const name of ["x-ORDINALITY_ONE", "ORDINALITY_ONEé", "ORDINALITY_ONE\u0301", "ORDINALITY_BOGUS"]) {
+      const predicate = `${name} == 1`;
+      const strings = build({ en: {
+        Whole: { translation: "default", alternatives: [{ [predicate]: "matched" }] },
+        Fragment: { translation: "{{part}}", placeholders: {
+          part: { translation: "default", alternatives: [{ [predicate]: "matched" }] },
+        } },
+      } });
+      for (const key of ["Whole", "Fragment"]) {
+        assert.equal(strings.get(key, { [name]: 1 }), "matched", `${key}: ${name}`);
+        assert.equal(strings.get(key, { [name]: 2 }), "default", `${key}: ${name}`);
+      }
+    }
+  });
+
+  it("detects ordinal constants in generated-fragment expressions", () => {
+    const catalog = { en: { K: { translation: "{{part}}", placeholders: {
+      part: { translation: "other", alternatives: [{ "n == ORDINALITY_ONE": "first" }] },
+    } } } };
+    assert.throws(() => build(catalog), /lokalized\/data\/ordinal/);
+    assert.equal(build(catalog, { ordinal: ordinalData }).get("K", { n: 1 }), "first");
+  });
+
   it("resolves ordinals once the module is supplied", () => {
     const strings = build(ordinalCatalog, { ordinal: ordinalData });
 
@@ -146,6 +170,34 @@ describe("optional plural data is registered, not discovered", () => {
     const strings = build({ en: { Greeting: "Hello" } }, { ordinal: ordinalData, ranges: cardinalRangeData });
 
     assert.equal(strings.get("Greeting"), "Hello");
+  });
+
+  it("rejects mismatched or absent provenance even when runtime capabilities are present", () => {
+    for (const [axis, carrier] of [["ordinal", ordinalData], ["ranges", cardinalRangeData]]) {
+      for (const provenance of [
+        undefined,
+        null,
+        {},
+        { ...carrier.provenance, cldrVersion: "999.0" },
+        { ...carrier.provenance, dataFingerprint: "0".repeat(64) },
+      ]) {
+        const incompatible = { ...carrier, provenance };
+        assert.throws(
+          () => build({ en: { Greeting: "Hello" } }, { [axis]: incompatible }),
+          (error) => error instanceof ConfigurationError && /provenance|incompatible/.test(error.message),
+          `${axis}: ${JSON.stringify(provenance)}`,
+        );
+      }
+    }
+  });
+
+  it("accepts compatible data from separately evaluated module copies", async () => {
+    const otherOrdinal = (await import("../src/data/ordinal.js?compatible-copy")).ordinalData;
+    const otherRanges = (await import("../src/data/ranges.js?compatible-copy")).cardinalRangeData;
+    assert.notEqual(otherOrdinal, ordinalData);
+    assert.notEqual(otherRanges, cardinalRangeData);
+    assert.equal(build(ordinalCatalog, { ordinal: otherOrdinal }).get("Rank", { rank: 2 }), "nd");
+    assert.equal(build(rangeCatalog, { ranges: otherRanges }).get("Span", { low: 1, high: 5 }), "books");
   });
 
   it("keeps the optional tables off the public data carrier's own shape", () => {

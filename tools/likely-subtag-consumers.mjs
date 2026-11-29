@@ -86,17 +86,16 @@
  *
  * THE MEASUREMENT ITSELF IS NOT HERE, AND THIS PARAGRAPH USED TO OVERSTATE HOW MUCH OF IT EXISTS.
  * It read "`npm run diff:likely-subtag` compares EVERY CONSUMER BELOW against the real
- * `lokalized-java`". **It compares FIVE of the 38 consumers this file derives** — the five TABLE
+ * `lokalized-java`". It compared five of the 38 consumers inventoried at that time — the five TABLE
  * READS, which is what its own headline says ("35,281 probes x 5 consumers") and what the citation
  * table thirty lines down says too, so the file contradicted itself in the same docblock. The
  * eleventh text on this project found asserting the inverse of what it described, and the first one
  * inside a tool that exists to stop exactly that.
  *
  * What is true: this file proves the derived list is the whole list, and each entry's `evidence`
- * citation names the instrument that covers THAT entry — which is `diff:likely-subtag` for 16 of the 38
- * (counted from the `evidence` fields, not from memory: an adversarial verifier reported 15 and
- * was itself wrong), `diff:lookup` for the ones only an end-to-end walk can see, and the corpus for the
- * rest. It runs inside `npm run verify` precisely because it needs nothing but `src/`; the
+ * citation names its coverage. The lookup differential and the shared behavioral profiles
+ * exercise decisions that can only be observed through the match or the per-key lookup trace.
+ * The inventory runs inside `npm run verify` using the JS source and the spec corpus. The
  * differential needs a JDK and a built `lokalized-java`, so it stays out of `verify` and is named
  * separately — and since S31 its RESULT is recorded in `measurements/differentials.json`, which
  * `npm run diff:check` re-checks without a JDK.
@@ -265,7 +264,7 @@ const INVENTORY = {
     evidence: ["diff:lookup", "corpus:locale-identity"],
   },
   "src/internal/locale.js::parentChain::fallbackLocaleTagsFor": {
-    what: "The CLDR parent walk minus the tag itself — `candidateChain`'s seed.",
+    what: "Returns the CLDR parent walk with the normalized starting tag removed.",
     evidence: ["diff:lookup", "corpus:dedup-and-candidates", "test:locale.test.js"],
   },
   "src/internal/locale.js::maximize::likelySubtagFor": {
@@ -286,14 +285,15 @@ const INVENTORY = {
     evidence: ["diff:lookup", "corpus:supplied-match"],
   },
   "src/internal/locale.js::memberStaticsFor::canonicalLanguageTag": {
-    what: "Precomputes a range member's canonical spelling and subtags once per instance instead " +
-      "of once per lookup.",
-    evidence: ["diff:lookup", "corpus:supplied-match"],
+    what: "Precomputes the canonical range and each parent's canonical spelling. The scorer " +
+      "uses these spellings and the eligible ancestor identities to rank equivalent CLDR parents.",
+    evidence: ["diff:lookup", "corpus:supplied-match", "test:locale-fallback-order-profile.test.js"],
   },
   "src/internal/locale.js::memberStaticsFor::fallbackLocaleTagsFor": {
-    what: "Precomputes the member's CLDR fallback chain, canonicalized — the CLDR_FALLBACK match " +
-      "tier's whole input. `DefaultStrings.java:3060`.",
-    evidence: ["diff:lookup", "corpus:supplied-match", "corpus:dedup-and-candidates"],
+    what: "Retains the ordered parent spellings so scoring can recognize an exact loaded ancestor " +
+      "at its original distance, including bare prs for a prs-GB request.",
+    evidence: ["diff:lookup", "corpus:supplied-match", "corpus:dedup-and-candidates",
+      "test:locale-fallback-order-profile.test.js"],
   },
   "src/internal/locale.js::memberStaticsFor::languageScriptForLikelySubtag": {
     what: "The REQUESTED side of the likely-script comparison, precomputed. " +
@@ -313,20 +313,41 @@ const INVENTORY = {
       "structural or likely-subtag tier is consulted.",
     evidence: ["diff:lookup", "corpus:m3b-negotiation"],
   },
+  "src/internal/locale.js::lookupMatchByLikelySubtag::canonicalLanguageTag": {
+    what: "Within the compatible likely-script candidates, compares the canonical subtags of the request and each candidate so a matching region or script takes priority over the configured sibling order.",
+    evidence: ["diff:lookup", "test:locale-fallback-order-profile.test.js", "test:planning.test.js"],
+  },
   "src/internal/locale.js::lookupMatchByLikelySubtag::languageScriptForLikelySubtag": {
     what: "THE MATCH TIER ITSELF: collects every supported locale whose likely `language-Script` " +
       "equals the range's, then tiebreaks. `DefaultStrings.java:2586-2610`.",
     evidence: ["diff:lookup", "corpus:m3b-negotiation", "corpus:supplied-match", "test:tiebreakers.test.js"],
   },
   "src/internal/locale.js::lookupMatchByFallbackCandidates::fallbackLocaleTagsFor": {
-    what: "Walks the range's CLDR fallback chain looking for a supported locale, which is the tier " +
-      "consulted BEFORE the likely-subtag tier and therefore decides how often it is reached.",
-    evidence: ["diff:lookup", "corpus:dedup-and-candidates"],
+    what: "Visits CLDR parents in distance order. For en-AU an equivalent eng-001 catalog can " +
+      "satisfy the closer en-001 parent before a loaded en catalog is considered.",
+    evidence: ["diff:lookup", "corpus:dedup-and-candidates", "test:locale-fallback-order-profile.test.js"],
+  },
+  "src/internal/locale.js::canonicalFallbackIdentities::canonicalLanguageTag": {
+    what: "Canonicalizes the full request before truncation, then canonicalizes each returned " +
+      "ancestor for membership checks. An explicit GB in prs-GB overrides the AF supplied by " +
+      "bare prs, just as an explicit Cyrl in sh-Cyrl-RS overrides the Latn supplied by bare sh.",
+    evidence: ["test:locale-fallback-order-profile.test.js"],
+  },
+  "src/internal/locale.js::canonicalFallbackIdentities::fallbackLocaleTagsFor": {
+    what: "Derives eligible equivalent-parent identities from the canonical request's CLDR " +
+      "chain. The matcher, range scorer and direct lookup use the same identities.",
+    evidence: ["test:locale-fallback-order-profile.test.js"],
+  },
+  "src/internal/locale.js::lookupMatchByFallbackCandidates::canonicalLanguageTag": {
+    what: "After checking a parent's exact spelling, tests its canonical identity for eligibility " +
+      "before considering equivalent catalogs. A loaded prs may answer prs-GB at this step " +
+      "while fa-AF cannot stand in for that parent.",
+    evidence: ["test:locale-fallback-order-profile.test.js"],
   },
   "src/internal/locale.js::lookupMatchByFallbackCandidates::equivalentTags": {
-    what: "Compares each fallback candidate against a supported locale by canonical equivalence " +
-      "rather than by string equality, so an aliased catalog name still answers.",
-    evidence: ["diff:lookup", "corpus:locale-identity"],
+    what: "Finds a parent's equivalent catalog spellings after exact matching and eligibility " +
+      "checks, allowing the configured tiebreaker to order aliases such as ron-MD and mo-MD.",
+    evidence: ["diff:lookup", "corpus:locale-identity", "test:locale-fallback-order-profile.test.js"],
   },
   "src/internal/locale.js::languageRangeMatchTypeFor::canonicalLanguageTag": {
     what: "Re-derives the PUBLIC match type for the selected locale — the value a caller reads off " +
@@ -354,8 +375,15 @@ const INVENTORY = {
     evidence: ["diff:lookup", "corpus:dedup-and-candidates", "test:tiebreakers.test.js"],
   },
   "src/internal/locale.js::candidateChain::equivalentTags": {
-    what: "Deduplicates the chain by canonical equivalence rather than by spelling.",
-    evidence: ["diff:lookup", "corpus:dedup-and-candidates"],
+    what: "Finds the loaded equivalents of an eligible, unavailable candidate so its preferred " +
+      "catalog spelling appears in the direct lookup trace. The chain deduplicates the resulting tags.",
+    evidence: ["diff:lookup", "corpus:dedup-and-candidates", "test:locale-fallback-order-profile.test.js"],
+  },
+  "src/internal/locale.js::candidateChain::canonicalLanguageTag": {
+    what: "Controls which unavailable candidate tags can be replaced by equivalent catalogs in " +
+      "the per-key lookup. For prs-GB the trace retains an unavailable prs, passes through " +
+      "fa-GB, then reaches fa.",
+    evidence: ["test:locale-fallback-order-profile.test.js"],
   },
 
   /* ---- plural ------------------------------------------------------------------------------ */

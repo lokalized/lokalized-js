@@ -335,6 +335,19 @@ public class LookupDiff {
       String setName = f[1];
       String tag = new String(Base64.getDecoder().decode(f[2]), StandardCharsets.UTF_8);
 
+      if (f[0].equals("F")) {
+        Locale requested = Locale.forLanguageTag(tag);
+        Strings strings = buildStrings(f[3], f[4], "-", f[5], matcher -> requested);
+        TranslationResult direct = strings.getResult(f[6], TranslationOptions.forLocale(requested));
+        TranslationResult ranged = strings.getResult(f[6],
+            TranslationOptions.forLanguageRanges(strings.parseLanguageRanges(tag)));
+        out.append("F\t").append(setName).append('\t')
+            .append(strings.matchFor(requested).getLocale().orElseThrow().toLanguageTag()).append('\t')
+            .append(direct.getResolvedLocale().orElseThrow().toLanguageTag()).append('\t')
+            .append(ranged.getResolvedLocale().orElseThrow().toLanguageTag()).append('\n');
+        continue;
+      }
+
       // The JDK's OWN well-formedness oracle, exactly as `tools/direct-tag-diff/` uses it: the
       // differential never has to invent a definition of "well-formed", which matters because the
       // clause under test is scoped to well-formed input and a hand-drawn boundary would answer a

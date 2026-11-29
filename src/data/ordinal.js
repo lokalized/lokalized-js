@@ -122,9 +122,8 @@ const NO_ORDINALITIES = freeze([]);
  *     add locales, so a mismatched pair shows up here as an ordinal locale the root has never heard
  *     of rather than as a wrong answer months later.
  *
- * The remaining seam — two *equal-looking* records from different releases — is closed by
- * `createStrings`, which compares `ordinalData.provenance` against the rendering core's own
- * constants. That comparison needs the root to publish its provenance, which it does not yet.
+ * `createStrings` also compares this carrier's CLDR version and data fingerprint against the
+ * rendering core's pinned provenance, including when the module comes from another package copy.
  *
  * @param {{ cldrVersion: string, dataFingerprint: string }} provenance
  */

@@ -18,6 +18,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { after, test } from "node:test";
 
 import { createStrings } from "../src/core/index.js";
@@ -78,6 +79,23 @@ test("a whole-manifest file load constructs a Strings, through the DEFAULT strea
   assert.deepEqual(strings.getSupportedLocales(), ["de", "en", "fr"]);
 });
 
+test("catalog suppliers and file readers accept byte views from another realm", async () => {
+  const ForeignBytes = runInNewContext("Uint8Array");
+  const bytes = new ForeignBytes([0xff, ...utf8.encode(bodyFor("en")), 0xff]).subarray(1, -1);
+  assert.equal(bytes instanceof Uint8Array, false);
+  const options = { fallbackLocale: "en", localeSupplier: () => "en" };
+  assert.equal(createStrings({ ...options, localizedStringSupplier: () => ({ en: bytes }) }).get("Hi"), "hello en");
+
+  const { manifest } = directoryManifest(["en"]);
+  for (const readFile of [async () => bytes, async () => (async function* () { yield bytes; })()]) {
+    const loaded = await loadEntireManifestFromFiles(manifest, { readFile });
+    assert.equal(createStrings({ loaded, localeSupplier: () => "en" }).get("Hi"), "hello en");
+  }
+
+  const catalog = { [Symbol.toStringTag]: "Uint8Array", Hi: "from object" };
+  assert.equal(createStrings({ ...options, localizedStringSupplier: () => ({ en: catalog }) }).get("Hi"), "from object");
+});
+
 test("an unknown partial failure policy is rejected before reading a file", async () => {
   const { manifest } = directoryManifest(["en"]);
   let reads = 0;
@@ -109,9 +127,7 @@ test("the default reader handles a body far larger than one filesystem chunk", a
   assert.equal(loaded.complete, true);
 });
 
-test("the incremental digest is the whole body's, however the reader chunks it", async () => {
-  // One byte at a time. The hash is fed by `onChunk` while the bounded reader accumulates, so this
-  // is the direct test that the incremental path agrees with a one-shot hash of the same bytes.
+test("a reader can reuse its chunk buffer while the loader hashes and parses the same bytes", async () => {
   const { manifest } = directoryManifest(["en"]);
   /** @type {string[]} */
   const calls = [];
@@ -119,11 +135,19 @@ test("the incremental digest is the whole body's, however the reader chunks it",
     readFile: async (url) => {
       calls.push(url);
       const bytes = utf8.encode(bodyFor("en"));
-      return (async function* () { for (const byte of bytes) yield new Uint8Array([byte]); })();
+      return (async function* () {
+        const scratch = Buffer.alloc(4);
+        for (let start = 0; start < bytes.length; start += scratch.length) {
+          const chunk = bytes.subarray(start, start + scratch.length);
+          scratch.set(chunk);
+          yield scratch.subarray(0, chunk.length);
+        }
+      })();
     },
   });
   assert.equal(calls.length, 1);
   assert.equal(loaded.complete, true);
+  assert.equal(createStrings({ loaded, localeSupplier: () => "en" }).get("Hi"), "hello en");
 });
 
 // ------------------------------------------------------------- the scheme boundary
@@ -255,12 +279,21 @@ test("readStringsManifest accepts a path and a file: URL, and refuses a network 
   const fromPath = await readStringsManifest(path);
   const fromUrl = await readStringsManifest(pathToFileURL(path));
   assert.deepEqual(fromPath, fromUrl);
+  assert.deepEqual(await readStringsManifest(pathToFileURL(path).href), fromUrl);
   assert.equal(fromPath.catalogFingerprint, manifest.catalogFingerprint);
 
   await assert.rejects(() => readStringsManifest("https://cdn.example/strings.manifest.json"),
     /reads a filesystem path or a `file:` URL/);
   // The remedy is named, because the alternative is a real one the plan points at.
   await assert.rejects(() => readStringsManifest("https://cdn.example/m.json"), /parseStringsManifest/);
+});
+
+test("readStringsManifest recognizes drive paths and relative filenames containing a colon", async () => {
+  // URL classification happens before the abort check, so this also exercises drive paths on POSIX.
+  const signal = AbortSignal.abort(new Error("before opening the path"));
+  for (const path of ["C:\\app\\manifest.json", "C:/app/manifest.json", "C://app/manifest.json", "C:manifest.json", "draft:manifest.json"])
+    await assert.rejects(readStringsManifest(path, { signal }), (error) => error === signal.reason);
+  await assert.rejects(readStringsManifest(new URL("urn:example:strings"), { signal }), /filesystem path/);
 });
 
 test("readStringsManifest is bounded by the same byte limit a catalog is", async () => {
@@ -338,4 +371,84 @@ test("the file door and the Fetch door produce the SAME result from the same man
   });
   assert.deepEqual(planShape(subsetFiles), planShape(subsetFetch));
   assert.deepEqual(subsetFiles.coverage, subsetFetch.coverage);
+});
+
+test("in-flight loads honor the original failure policy at every public loader", async () => {
+  const { manifest, directory } = directoryManifest(["en", "fr"]);
+  const readFile = async url => {
+    if (url.endsWith("fr.json")) throw new Error("unavailable");
+    return utf8.encode(bodyFor("en"));
+  };
+  const fetch = async url => new Response(await readFile(url));
+  const http = { ...manifest, baseUrl: "https://catalogs.example.test/" };
+  for (const [load, transport] of [
+    [options => loadEntireManifest(http, options), { fetch }],
+    [options => loadStrings(http, "fr", options), { fetch }],
+    [options => loadEntireManifestFromFiles(manifest, options), { readFile }],
+    [options => loadStringsFromFiles(manifest, "fr", options), { readFile }],
+    [options => loadStringsFromDirectory(directory, options), { catalogVersion: "v1", fallbackLocale: "en", readFile }],
+  ]) {
+    for (const policy of ["reject", "allow-partial"]) {
+      const options = { ...transport, partialFailure: policy };
+      const loading = load(options);
+      options.partialFailure = policy === "reject" ? "allow-partial" : "reject";
+      if (policy === "reject") await assert.rejects(loading, { name: "LocalizedStringLoadingError" });
+      else assert.equal((await loading).complete, false);
+    }
+  }
+});
+
+test("directory loading snapshots its reader, signal and nested limits before discovery resolves", async () => {
+  const { directory } = directoryManifest(["en"]);
+  const controller = new AbortController();
+  const options = {
+    catalogVersion: "v1", fallbackLocale: "en", limits: { maximumLocalizedStringsFiles: 1 },
+    signal: controller.signal,
+    readFile: async (_url, signal) => {
+      assert.equal(signal, controller.signal);
+      return utf8.encode(bodyFor("en"));
+    },
+  };
+  const loading = loadStringsFromDirectory(directory, options);
+  options.limits.maximumLocalizedStringsFiles = 0;
+  options.readFile = () => { throw new Error("replaced reader"); };
+  options.signal = AbortSignal.abort(new Error("replaced signal"));
+  assert.equal((await loading).complete, true);
+});
+
+test("reading a manifest keeps the caller's original live cancellation signal", async () => {
+  const { manifest, directory } = directoryManifest(["en"]);
+  const path = join(directory, "manifest.json");
+  writeFileSync(path, JSON.stringify(manifest));
+  const original = new AbortController();
+  const options = { signal: original.signal };
+  const reading = readStringsManifest(path, options);
+  options.signal = new AbortController().signal;
+  original.abort(new Error("original signal"));
+  await assert.rejects(reading, error => error === original.signal.reason);
+});
+
+test("later file reads use the reader and signal selected when the load began", async () => {
+  const locales = ["en", "fr", "de", "it", "es", "sv", "nl", "fi", "pt"];
+  const { manifest } = directoryManifest(locales);
+  const controller = new AbortController();
+  const calls = [];
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const options = {
+    signal: controller.signal,
+    readFile: async (url, signal) => {
+      const tag = new URL(url).pathname.split("/").pop().replace(".json", "");
+      calls.push([tag, signal]);
+      await waiting;
+      return utf8.encode(bodyFor(tag));
+    },
+  };
+  const loading = loadEntireManifestFromFiles(manifest, options);
+  assert.equal(calls.length, 8);
+  options.signal = new AbortController().signal;
+  options.readFile = () => { throw new Error("replaced reader"); };
+  release();
+  assert.equal((await loading).complete, true);
+  assert.deepEqual(calls, locales.sort().map(tag => [tag, controller.signal]));
 });

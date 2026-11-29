@@ -13,11 +13,10 @@ imports are not so confined: `catalog.js` and `parse-file.js` reach `../core/ind
 `../parse/index.js` for types, which is a cycle at the type level and no edge at all at runtime —
 `tools/graph-walk.mjs` strips comments before it walks, for exactly this reason.
 
-**The corpus is the specification.** `../lokalized-spec/generated/behavioral-vectors.json` records
-what lokalized-java actually does for 2,381 cases — executed, never described; the corpus names the
-library build it ran by the digest of its sources (`oracle.librarySourcesSha256`), which since
-amendment A30 is lokalized-java 3.1.0's. Where this document and the corpus disagree, the corpus wins
-and the disagreement is a finding worth reporting.
+The shared behavioral corpus records what Java 3.1.0 actually does for 2,381 cases and identifies
+the library sources by digest (`oracle.librarySourcesSha256`). JS 1.1.0 and Java 3.1.3 also
+implement the shared locale-selection profiles. The conformance check validates the historical
+values of the seven affected cases and checks their current results field by field. [Recorded differences](DIVERGENCES.md)
 
 ---
 
@@ -27,6 +26,10 @@ and the disagreement is a finding worth reporting.
 /** Canonical BCP-47 form. Throws RangeError on a malformed tag. */
 export function normalizeTag(tag)                       // -> string
 export function primaryLanguage(tag)                    // -> string
+/** Each supplied order must list every supported locale for its primary language once.
+ * Direct Strings construction also requires an order for every ambiguous language.
+ */
+export function validateTiebreakers(supported, orders, requireExplicitOrders = false)
 /** CLDR parent walk from `tag`, excluding the tag itself and excluding "root". */
 export function parentChain(tag)                        // -> string[]
 /** Likely-subtags maximization to a full language-script-region triple. */
@@ -54,6 +57,16 @@ catalog holding the key, or when the fallback policy declines to continue. The d
 file; `test/locale.test.js`'s "reproduces every attemptedLocales prefix" is the half that was right.
 
 ---
+
+## `src/internal/readonly-map.js`
+
+```js
+export function isReadonlyMap(value)
+```
+
+Recognizes maps from other JavaScript realms and structural read-only maps through
+their iterator, `get`, `has`, and `entries` methods. Catalogs, tiebreaker orders,
+and message values share this check so a map from an iframe works like a local map.
 
 ## `src/internal/manifest-locale.js`
 
@@ -314,7 +327,7 @@ module that is in neither, and on an entry here for a module the document has si
 | `src/internal/parse-diagnostics.js` | The parse error surface, owned by `lokalized/parse` rather than by the skeleton. |
 | `src/internal/parse-warnings.js` | The parse warning surface; same owner. |
 | `src/internal/parse-file.js` | The file-level parser, which postdates this document. |
-| `src/internal/json-parse.js` | The bounded, duplicate-aware JSON reader behind it. |
+| `src/internal/json-parse.js` | Bounded, duplicate-aware JSON reader and cross-realm recognition of UTF-8 catalog byte views. |
 | `src/internal/locale-cldr.js` | The CLDR tables behind `locale.js`, inventoried by `tools/likely-subtag-consumers.mjs`, which derives its consumer list from `src/` on every run. |
 | `src/internal/locale-jdk-tag.js` | The JDK tag model, arbitrated against the real JDK by `npm run diff:direct-tag`. |
 | `src/internal/loaded-input.js` | Normalisation of a loaded record, which M8 added. |

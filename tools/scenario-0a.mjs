@@ -107,7 +107,7 @@ const REBASELINES_ORIGIN = "3e4ec0720d93393a367a55bdf6473784444e1d963828d47bbac8
  * would freeze them. Move it forward once per landed batch — a deliberate edit, like the origin.
  * @type {{ index: number, sha256: string } | undefined}
  */
-const REBASELINES_FROZEN_THROUGH = { index: 82, sha256: "87a46ecd8d3cf433fc71445012853e8469e8acfd9be75d28f7702e9715e21e3e" };
+const REBASELINES_FROZEN_THROUGH = { index: 90, sha256: "f36439031ba5f1d0dfaed1a3e685d430beb7f3927c38dbbbb75972d9dd224690" };
 
 /**
  * The digest of the browser half entry 71 bound, frozen here because that entry — the checkpoint above

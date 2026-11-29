@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-01T02:06:30.553Z",
-  "sourceSha256": "e385463cfec6fa3bf1f754613ab610bcbfb2e0b3a5fa53bc8a153e599d74a703",
+  "recordedAt": "2026-11-28T20:52:06.125Z",
+  "sourceSha256": "7a796a2b538c57fd0fa829fdabef5b8e2c29b021285ddbbe44abdc550ff1e720",
   "differentials": {
     "load": {
       "exit": 0,
@@ -27,9 +27,19 @@
     },
     "lookup": {
       "exit": 0,
-      "headline": "end-to-end lookup differential against lokalized-3.1.0 on the pinned JDK: 414161/673200 well-formed lookups identical over 6828 tag(s) x 12 catalog set(s) x 11 shape(s) (3 keys x 2 lookup ingresses, p",
-      "toolSha256": "77aebeb037da282fbbbe0cdbd8be76670debde3da3d486c099dee1ce43405ef5",
-      "temporaryEntriesLeft": 0
+      "headline": "end-to-end lookup differential against lokalized-3.1.0 on the pinned JDK: 414137/673200 well-formed lookups identical over 6828 tag(s) x 12 catalog set(s) x 11 shape(s) (3 keys x 2 lookup ingresses, p",
+      "toolSha256": "d097bc8275b46d3624f75814d4051c5f0d4235e9deb84490f103ae2d3bc80e5f",
+      "temporaryEntriesLeft": 0,
+      "facts": {
+        "fallbackProfileSha256": "a0874968f43ab3baee52d3d11e89554aafa4fcbc54feb80ab7ebe7975f84e299",
+        "selectionProfileSha256": "dc7a730b9ddf529df1a73e1beca85c86b3f5fcf3527c71c7886ae16797e398bc",
+        "aliasProfileSha256": "b52f55ce0483a18d1670dcceb421f518084202b7d15daa0db5ffe7bbddc4a36d",
+        "exercised": {
+          "fallbackProfileCases": 21,
+          "historicalFallbackDifferences": 13,
+          "correctedWalks": 24
+        }
+      }
     },
     "direct-tag": {
       "exit": 0,

@@ -6,6 +6,7 @@
         "value": "bookCount",
         "translations": {
           "CARDINALITY_ONE": "livro",
+          "CARDINALITY_MANY": "livros",
           "CARDINALITY_OTHER": "livros"
         }
       }

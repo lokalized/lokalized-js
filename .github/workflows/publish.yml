@@ -113,7 +113,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lokalized/lokalized-spec
-          ref: main
+          ref: 465fe794f0be3510984f73b34f020d7403510f48
           path: lokalized-spec
           fetch-depth: 1
           token: ${{ secrets.SPEC_REPO_TOKEN || github.token }}
@@ -139,7 +139,7 @@ jobs:
       - run: npm ci
       - name: Install the spec repo's own dependencies
         working-directory: lokalized-spec
-        run: npm ci || npm install
+        run: npm ci
 
       # THE FULL GATE, BEFORE ANYTHING IS BUILT FOR RELEASE. A publish that skips this is a publish
       # of unverified bytes, which is the failure this workflow exists to make impossible.

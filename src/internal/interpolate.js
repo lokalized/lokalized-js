@@ -40,6 +40,7 @@
  * total 1,572,858 characters while no single expansion reaches 131,073.
  */
 
+import { isReadonlyMap } from "./readonly-map.js";
 import { isolate, outputLimitExceeded } from "./bidi.js";
 import { LANGUAGE_FORM_NAMES } from "./catalog.js";
 // The ERROR CLASS only, from the tokenizer that declares it — not the evaluator, whose edges stay
@@ -283,6 +284,8 @@ function interpolate(text, lookup, strict, maximumOutputCharacters = 0) {
   let out = "";
   /** @type {string[]} */
   const unresolved = [];
+  /** @type {Set<string>} */
+  const unresolvedNames = new Set();
   let index = 0;
 
   /** `StringInterpolator.appendChecked(StringBuilder, char, int)`. */
@@ -382,7 +385,10 @@ function interpolate(text, lookup, strict, maximumOutputCharacters = 0) {
     const value = lookup(name);
 
     if (value === null || value === undefined) {
-      if (!unresolved.includes(name)) unresolved.push(name);
+      if (!unresolvedNames.has(name)) {
+        unresolvedNames.add(name);
+        unresolved.push(name);
+      }
       // THREE checked appends, not one concatenation: Java charges the delimiters and the name
       // separately, so a name that overruns is reported after the opening delimiter is already in.
       appendSequence(PLACEHOLDER_START);
@@ -421,12 +427,12 @@ export function placeholderNamesIn(text) {
 }
 
 /**
- * `StringInterpolator.placeholderNamesInLeniently` — the same scan with the error branches off.
+ * Caller inputs read by readable-key fallback, in first-appearance order.
  *
  * @param {string} text
  * @returns {string[]}
  */
-function placeholderNamesInLeniently(text) {
+export function placeholderNamesInLeniently(text) {
   return interpolate(text, () => undefined, false).unresolved;
 }
 
@@ -473,6 +479,53 @@ export function interpolateFailureKey(key, placeholders, isolateValues, maximumO
   } catch {
     return key;
   }
+}
+
+/**
+ * Render a compiled definition which has no file-defined placeholders or alternatives.
+ * @param {string} text
+ * @param {Placeholders} placeholders
+ * @param {string} key
+ * @param {boolean} isolateValues
+ * @param {ReadonlyMap<string,string>} [generated] literal translations supplied by the catalog
+ */
+export function renderSimpleTemplate(text, placeholders, key, isolateValues, generated) {
+  const lookup = lookupFor(placeholders);
+  const maximum = DEFAULT_MAXIMUM_INTERPOLATED_OUTPUT_CHARACTERS;
+  const replacements = new Map();
+  for (const name of placeholderNamesIn(text))
+    replacements.set(name, generated?.get(name) ?? markForIsolation(lookup(name), isolateValues, maximum));
+  const result = interpolate(text, (name) => replacements.get(name), true, maximum);
+  if (result.unresolved.length > 0)
+    throw invalidArgument(`Missing value for placeholder(s) [${result.unresolved.join(", ")}] in key '${key}'`);
+  return result.value;
+}
+
+/**
+ * Specialized render for compiled catalogs whose generated placeholders only select literal
+ * cardinal forms. The compiler verifies that the forms contain no escapes or nested templates.
+ * @param {Definition} node
+ * @param {Placeholders} values
+ * @param {RenderContext} context
+ */
+export function renderFlatCardinals(node, values, context) {
+  const selected = selectDefinition(node, values, context, NO_BINDINGS, context.key);
+  if (selected === null) return null;
+  const generated = new Map();
+  const lookup = lookupFor(values);
+  const budget = new GeneratedExpansionBudget(DEFAULT_MAXIMUM_GENERATED_EXPANSION_CHARACTERS);
+  for (const name of placeholderNamesIn(selected.translation)) {
+    const binding = selected.bindings.get(name)?.definition;
+    if (!binding) continue;
+    if (binding.kind !== "language-form" || binding.value === null)
+      throw invalidState("Expected a compiled cardinal placeholder");
+    const category = cardinalityNameForValue(lookup(binding.value), context.evaluationLocale);
+    const text = binding.translations.get(category);
+    if (text === undefined) throw invalidState(`Missing ${category} for '${name}' in '${context.key}'`);
+    budget.consume(text.length, context.key);
+    generated.set(name, text);
+  }
+  return renderSimpleTemplate(selected.translation, values, context.key, context.isolateValues === true, generated);
 }
 
 /**
@@ -582,7 +635,7 @@ function taggedKindOf(value) {
  */
 function lookupFor(placeholders) {
   if (placeholders === null || placeholders === undefined) return () => undefined;
-  if (placeholders instanceof Map) return (name) => placeholders.get(name);
+  if (isReadonlyMap(placeholders)) return (name) => placeholders.get(name);
   const record = /** @type {Readonly<Record<string, unknown>>} */ (placeholders);
   return (name) => (Object.hasOwn(record, name) ? record[name] : undefined);
 }
@@ -1432,21 +1485,21 @@ export function render(definition, placeholders, context) {
   /** @type {string[]} */
   const pending = [];
   /** @type {Set<string>} */
-  const resolved = new Set();
+  const discovered = new Set();
 
   /** @param {string} text */
   const enqueue = (text) => {
     for (const name of placeholderNamesIn(text))
-      if (bindings.has(name) && !resolved.has(name) && !pending.includes(name)) pending.push(name);
+      if (bindings.has(name) && !discovered.has(name)) {
+        discovered.add(name);
+        pending.push(name);
+      }
   };
 
   enqueue(translation);
 
-  while (pending.length > 0) {
-    const name = /** @type {string} */ (pending.shift());
-
-    if (resolved.has(name)) continue;
-    resolved.add(name);
+  for (let index = 0; index < pending.length; index += 1) {
+    const name = /** @type {string} */ (pending[index]);
 
     const binding = bindings.get(name);
 

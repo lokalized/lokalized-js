@@ -26,7 +26,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { chooseBrowserLocale, chooseLocaleForPreferredLanguages } from "../src/core/index.js";
-import { createLocaleMatcher } from "../src/negotiate/index.js";
+import { createLocaleMatcher, parseLanguageRanges } from "../src/negotiate/index.js";
 
 const root = new URL("../", import.meta.url);
 const vectorsPath = process.env.LOKALIZED_SPEC_DIR
@@ -84,21 +84,12 @@ describe("chooseLocaleForPreferredLanguages", () => {
     assert.deepEqual(mismatches, []);
   });
 
-  it("is the LOCALE channel, and diverges from the whole-list solver where the corpus says it does", () => {
-    // `browser-chooser.conflict.sgn-no-solvers-diverge.locale` selects nsl; its `.ranges` twin
-    // selects nsi. The JDK's IANA table maps nsl to sgn-NO while CLDR canonicalizes sgn-NO to nsi,
-    // and the corpus records BOTH answers rather than asserting an equality that does not hold. A
-    // chooser that agreed with the solver here would be a second RFC 4647 implementation in the
-    // root graph — the one thing plan 3.1 keeps out of it.
+  it("shares the selected IANA-equivalent catalog with a parsed header", () => {
     const configuration = { fallbackLocale: "en", supportedLocales: ["en", "nsi", "nsl"], tiebreakerLocalesByLanguageCode: null };
 
     assert.equal(chooseLocaleForPreferredLanguages(configuration, ["sgn-NO"]), "nsl");
-    // The `.ranges` half reaches the solver THROUGH the header parser, which is where sgn-no picks
-    // up its `sgn-nsl`/`nsl` IANA members; handing the solver a bare one-member list instead skips
-    // that expansion and answers nsl, so the route matters as much as the door.
-    assert.equal(createLocaleMatcher(configuration).bestMatchForAcceptLanguage("sgn-NO"), "nsi");
+    assert.equal(createLocaleMatcher(configuration).bestMatchForAcceptLanguage("sgn-NO"), "nsl");
 
-    // The same divergence on the other recorded pair: `.collision.zh-cmn-solvers-diverge`.
     const collision = {
       fallbackLocale: "en",
       supportedLocales: ["cmn", "en", "mo", "ro", "zh"],
@@ -106,7 +97,23 @@ describe("chooseLocaleForPreferredLanguages", () => {
     };
 
     assert.equal(chooseLocaleForPreferredLanguages(collision, ["zh-cmn"]), "cmn");
-    assert.equal(createLocaleMatcher(collision).bestMatchForAcceptLanguage("zh-cmn"), "zh");
+    assert.equal(createLocaleMatcher(collision).bestMatchForAcceptLanguage("zh-cmn"), "cmn");
+  });
+
+  it("recognizes the locale materialized by extlang and grandfathered range spellings", () => {
+    const configuration = {
+      fallbackLocale: "en", supportedLocales: ["cmn", "en", "zh"],
+      tiebreakerLocalesByLanguageCode: { zh: ["zh", "cmn"] },
+    };
+    const matcher = createLocaleMatcher(configuration);
+    for (const spelling of ["zh-cmn", "zh-guoyu"]) {
+      assert.equal(chooseLocaleForPreferredLanguages(configuration, [spelling]), "cmn");
+      assert.equal(matcher.bestMatchForAcceptLanguage(spelling), "cmn");
+      const explicit = matcher.matchForLanguageRanges([{ range: spelling }]);
+      assert.deepEqual([explicit.locale, explicit.matchType, explicit.languageRange.range], ["cmn", "canonical", spelling]);
+      const parsed = matcher.matchForLanguageRanges(parseLanguageRanges(spelling));
+      assert.deepEqual([parsed.locale, parsed.matchType, parsed.languageRange.range], ["cmn", "exact", "cmn"]);
+    }
   });
 
   it("advances past an unmatched preference — the strict kernel, not bestMatchFor", () => {

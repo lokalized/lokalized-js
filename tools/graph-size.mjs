@@ -263,6 +263,7 @@ function stripComments(src) {
 const PURPOSE = {
   "src/index.js": ["root re-export surface: classifiers, tagged values, 61 language-form constants", "always"],
   "src/core/index.js": ["createStrings, Strings, translation/result assembly, failure precedence", "always"],
+  "src/internal/readonly-map.js": ["map recognition for caller-supplied catalogs, tiebreakers and placeholders", "always"],
   "src/internal/catalog.js": ["catalog validation: schema/model checks, language-form names, limits", "always"],
   "src/internal/json-parse.js": ["bounded duplicate-aware JSON parser: fatal UTF-8, limits, diagnostics (M5a)", "conditional: only a raw string/Uint8Array catalog is parsed"],
   "src/internal/interpolate.js": ["placeholder scanning, rendering, alternative selection", "always"],

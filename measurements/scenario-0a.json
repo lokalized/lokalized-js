@@ -54,49 +54,49 @@
   "node": [
     {
       "label": "root + raw-text catalog",
-      "modules": 33,
-      "sourceBytes": 783003,
-      "importMs": 0.308,
-      "constructionMs": 0.1044,
-      "firstRenderMs": 0.3825,
-      "retainedBytes": 87424
+      "modules": 34,
+      "sourceBytes": 754407,
+      "importMs": 0.862,
+      "constructionMs": 0.2242,
+      "firstRenderMs": 0.6535,
+      "retainedBytes": 108776
     },
     {
       "label": "core + parsed equivalent",
-      "modules": 32,
-      "sourceBytes": 769977,
-      "importMs": 0.718,
-      "constructionMs": 0.392,
-      "firstRenderMs": 0.3107,
-      "retainedBytes": 467248
+      "modules": 33,
+      "sourceBytes": 741895,
+      "importMs": 1.234,
+      "constructionMs": 0.5677,
+      "firstRenderMs": 0.6347,
+      "retainedBytes": 394656
     }
   ],
   "browser": {
-    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
     "transferCompression": "none — the harness server does not compress; section 9.2's gzip/brotli ceilings are a separate measure",
     "memoryKind": "performance.memory (coarse, whole-page)",
     "note": "One variant per page load: measuring both in one document leaves the second with a warm module cache and zero cold-import, resource and transfer figures.",
     "variants": [
       {
         "label": "root + raw-text catalog",
-        "resources": 32,
-        "encodedBytes": 775144,
-        "decodedBytes": 775144,
-        "coldImportMs": 18.7,
-        "importMs": 0.9,
+        "resources": 34,
+        "encodedBytes": 754407,
+        "decodedBytes": 754407,
+        "coldImportMs": 24.5,
+        "importMs": 3.1,
         "constructionMs": 0.1,
-        "firstRenderMs": 0.2,
+        "firstRenderMs": 0.4,
         "firstRender": "I read 3 books"
       },
       {
         "label": "core + parsed equivalent",
-        "resources": 31,
-        "encodedBytes": 764112,
-        "decodedBytes": 764112,
-        "coldImportMs": 19.7,
-        "importMs": 1.4,
-        "constructionMs": 0.4,
-        "firstRenderMs": 0.4,
+        "resources": 33,
+        "encodedBytes": 741895,
+        "decodedBytes": 741895,
+        "coldImportMs": 39.1,
+        "importMs": 4.2,
+        "constructionMs": 0.5,
+        "firstRenderMs": 0.6,
         "firstRender": "I read 3 books"
       }
     ]
@@ -907,6 +907,151 @@
       "browserHalf": true,
       "browserSha256": "74f376f552521f5b02a388c3a137fd16a0673796a243f5963c4bb1242e8857dd",
       "previousSha256": "16d956d5d00e762a2651bea00dd09074601d425b8a240f942cb05c4c69d9af93"
+    },
+    {
+      "reason": "Record graph growth from reviewed correctness fixes for plural provenance, placeholder discovery, token-based ordinality and guarded nearest-parent fallback.",
+      "growth": [],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 33,
+          "sourceBytes": 758604
+        },
+        "core + parsed equivalent": {
+          "modules": 32,
+          "sourceBytes": 746092
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "74f376f552521f5b02a388c3a137fd16a0673796a243f5963c4bb1242e8857dd",
+      "previousSha256": "87a46ecd8d3cf433fc71445012853e8469e8acfd9be75d28f7702e9715e21e3e"
+    },
+    {
+      "reason": "The catalog compiler shares bounded template and flat-cardinal rendering helpers with the SDK and marks CLDR initialization as removable in specialized builds.",
+      "growth": [
+        "root + raw-text catalog: source graph grew 758604 -> 760981 bytes",
+        "core + parsed equivalent: source graph grew 746092 -> 748469 bytes"
+      ],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 33,
+          "sourceBytes": 760981
+        },
+        "core + parsed equivalent": {
+          "modules": 32,
+          "sourceBytes": 748469
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "74f376f552521f5b02a388c3a137fd16a0673796a243f5963c4bb1242e8857dd",
+      "previousSha256": "c0eaa40fae91fe167d04e7ffcb1009d5a81bbac7a163ff3359aec4bb497e82e5"
+    },
+    {
+      "reason": "1.1.0 preserves parsed alias groups and structural locale priority, snapshots loader inputs and recognizes read-only maps across realms.",
+      "growth": [
+        "root + raw-text catalog: module count grew 33 -> 34",
+        "core + parsed equivalent: module count grew 32 -> 33"
+      ],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 760453
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 747941
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "74f376f552521f5b02a388c3a137fd16a0673796a243f5963c4bb1242e8857dd",
+      "previousSha256": "7dbf0c295d906b9b3ee1838546a83a856f8f71a5394ced0d497e479ef950f0f7"
+    },
+    {
+      "reason": "Measure the final 1.1.0 root and core imports in separate fresh Chrome 158 documents after the locale matching and readonly map changes.",
+      "growth": [],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 760453
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 747941
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "5d486ea66dc5121f143084ed40db84d95f6f5e8b311bb1e337770c97f82ec411",
+      "previousSha256": "46454b84ce78742a8245a9b735b0068f62ae7cc2887fee43f2a401f3b3baa31c"
+    },
+    {
+      "reason": "Measure the 1.1.0 browser import graphs after the locale identity, catalog input validation, tiebreaker, and cardinal error fixes.",
+      "growth": [],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 754210
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 741698
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "5d486ea66dc5121f143084ed40db84d95f6f5e8b311bb1e337770c97f82ec411",
+      "previousSha256": "78b0b6bc72c492a3f9c8cbfcae0fd9874a847918129c6870b4913d1b8720ed38"
+    },
+    {
+      "reason": "Capture the 1.1.0 root and core resource counts and first render in separate Chrome 158 pages after the locale, catalog input, tiebreaker, and cardinal updates.",
+      "growth": [],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 754210
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 741698
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "07233d3c7062fa02d9369d2b632806502f929274a9e9ee21532c704d39d84792",
+      "previousSha256": "7c43edf3118ae73cf90258f05b2e3ac83774402c4200a8802a517de145f48a4f"
+    },
+    {
+      "reason": "Record the 1.1.0 import graphs after matching a JDK-normalized locale identity for materialized language ranges.",
+      "growth": [
+        "root + raw-text catalog: source graph grew 754210 -> 754407 bytes",
+        "core + parsed equivalent: source graph grew 741698 -> 741895 bytes"
+      ],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 754407
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 741895
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "07233d3c7062fa02d9369d2b632806502f929274a9e9ee21532c704d39d84792",
+      "previousSha256": "c9e35cf3c3d4c067b98ef105ef9ef033506621b55e8442a271868f5023a89c70"
+    },
+    {
+      "reason": "Verify both 1.1.0 import graphs and first renders in fresh Chrome 158 documents after the JDK materialized range identity correction.",
+      "growth": [],
+      "recorded": {
+        "root + raw-text catalog": {
+          "modules": 34,
+          "sourceBytes": 754407
+        },
+        "core + parsed equivalent": {
+          "modules": 33,
+          "sourceBytes": 741895
+        }
+      },
+      "browserHalf": true,
+      "browserSha256": "ba58fdec2eb800e9030050b2925fb0e1c424e7791c90d3035b7f1818ac87b007",
+      "previousSha256": "bec9177e70fb9d3296b9de3eb3c319a066298495b3b4ea76c0a7da906d86dcdb"
     }
   ]
 }

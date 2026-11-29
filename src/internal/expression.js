@@ -43,6 +43,7 @@
  * cases that break a float implementation and the corpus contains both.
  */
 
+import { isReadonlyMap } from "./readonly-map.js";
 import { LANGUAGE_FORM_NAMES } from "./catalog.js";
 import {
   ExpressionEvaluationError,
@@ -554,6 +555,7 @@ function canBeEqual(left, right) {
  * @typedef {object} CompiledExpression
  * @property {string} expression the source, retained for diagnostics
  * @property {ExpressionNode} root
+ * @property {boolean} usesOrdinality whether an exact ordinal language-form token occurs
  */
 
 /**
@@ -817,7 +819,11 @@ export function compile(expression, options) {
     throw fail(`Invalid expression '${expression}': ${messageOf(cause)}`, cause);
   }
 
-  return Object.freeze({ expression, root: buildExpressionTree(rpn) });
+  return Object.freeze({
+    expression,
+    root: buildExpressionTree(rpn),
+    usesOrdinality: tokens.some((token) => token.axis === "ordinality"),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -838,7 +844,7 @@ export function compile(expression, options) {
  */
 function hasBinding(values, name) {
   if (values === null || values === undefined) return false;
-  if (values instanceof Map) return values.has(name);
+  if (isReadonlyMap(values)) return values.has(name);
   return Object.hasOwn(/** @type {Readonly<Record<string, unknown>>} */ (values), name);
 }
 
@@ -849,7 +855,7 @@ function hasBinding(values, name) {
  */
 function readBinding(values, name) {
   if (values === null || values === undefined) return undefined;
-  if (values instanceof Map) return values.get(name);
+  if (isReadonlyMap(values)) return values.get(name);
   return /** @type {Readonly<Record<string, unknown>>} */ (values)[name];
 }
 

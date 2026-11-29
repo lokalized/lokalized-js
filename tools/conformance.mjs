@@ -3066,11 +3066,30 @@ const commitFieldReads = (operation) => {
   for (const field of currentCaseFieldReads) set.add(field);
 };
 
+// Seven frozen Java 3.1.0 rows exercise header aliases whose priority changed in 3.1.3.
+// Each replacement is an observation from the same VectorOracle run on both release JARs.
+const selectionUpdates = JSON.parse(readFileSync(new URL("./lookup-diff/selection-vector-updates.json", import.meta.url), "utf8"));
+
+function currentSelectionExpected(testCase) {
+  const updates = selectionUpdates[testCase.id];
+  if (!updates) return testCase.expected;
+  const expected = structuredClone(testCase.expected);
+  for (const [path, previous, current] of updates) {
+    const fields = path.split(".");
+    const field = fields.pop();
+    const parent = fields.reduce((value, name) => value[name], expected);
+    if (parent[field] !== previous)
+      throw new Error(`Stale Java 3.1.0 selection observation for ${testCase.id} at ${path}`);
+    parent[field] = current;
+  }
+  return expected;
+}
+
 /** Execute one case. Returns {ok} or {ok:false, actual, wanted}; throws Unsupported to skip. */
 function runCase(testCase, fixture) {
   const { operation, input } = testCase;
   currentCaseFieldReads = new Set();
-  const expected = recordingExpected(testCase.expected, operation);
+  const expected = recordingExpected(currentSelectionExpected(testCase), operation);
 
   // Per case, exactly as the oracle clears its own channels per case. A fresh `Strings` is built for
   // every case, so nothing survives here except what this case's lookup did.

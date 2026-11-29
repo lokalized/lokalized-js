@@ -51,17 +51,13 @@ export function chain(manifest, lookupLocale, options = {}) {
   // `chain(manifest, "fr", { loadingLimits })` ran under the default limits and said nothing. The
   // loaders now project what they hand in, so this door can refuse for itself.
   options = refuseUnknownOptions("chain", options, ["limits"], { loadingLimits: "limits" });
-    // PROJECTED to the validator's own surface. Forwarding a loader's whole options object
-    // makes the validator refuse `fetch`/`readFile`/`signal` — a door refusing its own caller
-    // for using that caller's documented options. Measured: leaving these wholesale reds 270
-    // tests, 130 of them on `fetch` alone.
   const validated = validateStringsManifest(manifest, { limits: options.limits });
-  // Normalized once, here, and it is the normalized serialized value that is planned from and
-  // recorded — plan 6.1: "both functions use and record the normalized serialized value".
-  const lookup = normalizeManifestTag(lookupLocale);
-  return Object.freeze(
-    candidateChain(lookup, Object.keys(validated.files), validated.fallbackLocale, validated.tiebreakerLocalesByLanguageCode),
-  );
+  return Object.freeze(manifestChain(validated, normalizeManifestTag(lookupLocale)));
+}
+
+/** @param {StringsManifestV1} validated @param {string} lookup normalized manifest lookup tag */
+function manifestChain(validated, lookup) {
+  return candidateChain(lookup, Object.keys(validated.files), validated.fallbackLocale, validated.tiebreakerLocalesByLanguageCode);
 }
 
 /**
@@ -75,16 +71,17 @@ export function chain(manifest, lookupLocale, options = {}) {
  */
 export function fetchSet(manifest, lookupLocale, options = {}) {
   options = refuseUnknownOptions("fetchSet", options, ["limits"], { loadingLimits: "limits" });
-    // PROJECTED to the validator's own surface. Forwarding a loader's whole options object
-    // makes the validator refuse `fetch`/`readFile`/`signal` — a door refusing its own caller
-    // for using that caller's documented options. Measured: leaving these wholesale reds 270
-    // tests, 130 of them on `fetch` alone.
   const validated = validateStringsManifest(manifest, { limits: options.limits });
+  return lookupPlan(validated, normalizeManifestTag(lookupLocale));
+}
+
+/** @param {StringsManifestV1} validated @param {string} lookup normalized manifest lookup tag */
+export function lookupPlan(validated, lookup) {
   const base = new URL(validated.baseUrl);
 
   /** @type {FetchEntry[]} */
   const entries = [];
-  for (const tag of chain(validated, lookupLocale, options)) {
+  for (const tag of manifestChain(validated, lookup)) {
     const file = validated.files[tag];
     if (file === undefined) continue;
     entries.push(/** @type {FetchEntry} */ (Object.freeze({

@@ -440,13 +440,13 @@ test("clause 8 C7: an ambiguous fallback is REFUSED at the manifest door, not si
   //
   // A TIEBREAKER IS NOT THE REMEDY HERE AND THE MESSAGE DOES NOT CLAIM IT IS — measured:
   // `validateManifestTiebreakers` skips undetermined tags when grouping by primary language, so a
-  // manifest tiebreaker keyed 'und' is refused with "no file for that language". The message was
+  // manifest tiebreaker keyed 'und' is refused because it has no primary language. The message was
   // reworded after this fixture caught it pointing at a locked door.
   const resolved = validates(manifest(["und-bokmal", "und-nynorsk"], "und-nynorsk"));
   assert.deepEqual(localesOf(fetchSet(resolved, "pt-BR")), ["und-nynorsk"]);
   assert.match(String(thrown(() => validateStringsManifest(
     manifest(["und-bokmal", "und-nynorsk"], "und", { und: ["und-nynorsk", "und-bokmal"] })))?.message),
-    /no file for that language/,
+    /must identify a primary language/,
     "a tiebreaker keyed on the undetermined tag is itself refused, which is why the message says otherwise");
 
   // THE CONTROL, which also retires the zh-123 worry about `und-*` keys: one equivalent resolves

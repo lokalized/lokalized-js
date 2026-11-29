@@ -3,7 +3,7 @@
   "note": "Measurement, not a threshold. Nothing here ratchets; see the tool header.",
   "generatedBy": "tools/scenario-2k.mjs",
   "environment": {
-    "node": "v26.5.0",
+    "node": "v24.15.0",
     "platform": "darwin",
     "arch": "arm64"
   },
@@ -28,8 +28,8 @@
   "iterations": 9,
   "graph": {
     "src/index.js": {
-      "bytes": 775144,
-      "modules": 32,
+      "bytes": 754407,
+      "modules": 34,
       "files": [
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/core/index.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/data/aliases-language.js",
@@ -59,15 +59,17 @@
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/locale-jdk-tag.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/locale.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/lokalized-error.js",
+        "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/manifest-locale.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/parse-warnings.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/plural.js",
+        "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/readonly-map.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/resolution-error.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/runtime-metadata.js"
       ]
     },
     "src/core/index.js": {
-      "bytes": 764112,
-      "modules": 31,
+      "bytes": 741895,
+      "modules": 33,
       "files": [
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/core/index.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/data/aliases-language.js",
@@ -96,8 +98,10 @@
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/locale-jdk-tag.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/locale.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/lokalized-error.js",
+        "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/manifest-locale.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/parse-warnings.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/plural.js",
+        "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/readonly-map.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/resolution-error.js",
         "/Users/Shared/ai-shared/lokalized/lokalized-js/src/internal/runtime-metadata.js"
       ]
@@ -108,83 +112,83 @@
       "label": "root + raw-text catalog",
       "entry": "src/index.js",
       "importMs": {
-        "median": 0.4644169999999974,
-        "min": 0.4029170000000022,
-        "max": 12.549083,
-        "spread": 26.15357749608663,
+        "median": 0.8301669999999888,
+        "min": 0.7355419999999526,
+        "max": 26.550958,
+        "spread": 31.09665404671638,
         "n": 9
       },
       "constructionMs": {
-        "median": 8.710000000000008,
-        "min": 7.543915999999996,
-        "max": 18.166332999999995,
-        "spread": 1.2195656716417898,
+        "median": 23.68708300000003,
+        "min": 14.104249999999979,
+        "max": 133.761542,
+        "spread": 5.051584105987211,
         "n": 9
       },
       "firstRenderMs": {
-        "median": 0.3370840000000044,
-        "min": 0.27062499999999545,
-        "max": 1.7823750000000018,
-        "spread": 4.484787174710122,
+        "median": 0.7755419999999731,
+        "min": 0.46012500000006185,
+        "max": 2.688666000000012,
+        "spread": 2.873527159070724,
         "n": 9
       },
       "steadyLookupNsFallback": {
-        "median": 56654.41649999997,
-        "min": 56282.87499999999,
-        "max": 57184.12499999999,
-        "spread": 0.015907850714515795,
+        "median": 272076.3335000001,
+        "min": 113335.4374999999,
+        "max": 576821.9789999999,
+        "spread": 1.7035165666108913,
         "n": 9
       },
       "steadyLookupNsDirect": {
-        "median": 23351.708499999975,
-        "min": 23076.04150000009,
-        "max": 24184.396000000103,
-        "spread": 0.047463529274528814,
+        "median": 36236.18749999969,
+        "min": 33987.60399999992,
+        "max": 44095.29149999935,
+        "spread": 0.27893904401503383,
         "n": 9
       },
-      "retainedAfterConstructionBytes": 1360904,
-      "retainedAfterSweepBytes": 1464392
+      "retainedAfterConstructionBytes": 1358328,
+      "retainedAfterSweepBytes": 1488640
     },
     {
       "label": "core + parsed equivalent",
       "entry": "src/core/index.js",
       "importMs": {
-        "median": 0.8407090000000608,
-        "min": 0.7537499999998545,
-        "max": 1.207582999999886,
-        "spread": 0.5398217456932168,
+        "median": 1.419792000000598,
+        "min": 1.1867919999986043,
+        "max": 1.5362089999998716,
+        "spread": 0.24610435894914195,
         "n": 9
       },
       "constructionMs": {
-        "median": 5.707415999999739,
-        "min": 5.413583000000017,
-        "max": 5.9877080000001115,
-        "spread": 0.10059280767340611,
+        "median": 9.49200000000019,
+        "min": 7.689917000001515,
+        "max": 12.698999999998705,
+        "spread": 0.5277162873996092,
         "n": 9
       },
       "firstRenderMs": {
-        "median": 0.31312500000012733,
-        "min": 0.28408400000034817,
-        "max": 0.36295800000016243,
-        "spread": 0.25189301397136027,
+        "median": 0.6059999999997672,
+        "min": 0.5149580000015703,
+        "max": 0.9183329999996204,
+        "spread": 0.6656353135283911,
         "n": 9
       },
       "steadyLookupNsFallback": {
-        "median": 56583.02099999992,
-        "min": 56030.666999999994,
-        "max": 57416.99999999992,
-        "spread": 0.02450086572789968,
+        "median": 129079.87500000036,
+        "min": 119656.3959999994,
+        "max": 141626.77100000018,
+        "spread": 0.170207594328711,
         "n": 9
       },
       "steadyLookupNsDirect": {
-        "median": 23080.166499999905,
-        "min": 23008.91700000011,
-        "max": 23470.187500000065,
-        "spread": 0.019985579393457017,
+        "median": 39902.687500000866,
+        "min": 36443.83350000044,
+        "max": 63883.54149999941,
+        "spread": 0.687665661617363,
         "n": 9
       },
-      "retainedAfterConstructionBytes": 1299048,
-      "retainedAfterSweepBytes": 1408664
+      "retainedAfterConstructionBytes": 1281888,
+      "retainedAfterSweepBytes": 1438280
     }
   ]
 }

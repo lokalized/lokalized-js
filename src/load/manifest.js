@@ -26,6 +26,7 @@
  * subpaths". The narrowing is the LOADER's: Fetch rejects `file:`, Node rejects everything else. A
  * validator that narrowed here would make a manifest un-shareable between them.
  */
+import { isReadonlyMap } from "../internal/readonly-map.js";
 import { resolveLimits } from "../internal/catalog.js";
 import { decode as decodePinnedProvenance } from "../data/provenance.js";
 import { configurationError } from "../internal/configuration-error.js";
@@ -38,7 +39,7 @@ import {
   validateJsonNestingDepth,
 } from "../internal/json-parse.js";
 import { canonicalLanguageTag, equivalentTags, isKnownLanguageTag } from "../internal/locale-cldr.js";
-import { compareTags, electFallbackLocale, normalizedLanguageCode, primaryLanguage } from "../internal/locale.js";
+import { compareTags, electFallbackLocale, normalizedLanguageCode, primaryLanguage, claimTiebreakerLanguageCode } from "../internal/locale.js";
 import { javaSplit } from "../internal/locale-jdk-tag.js";
 
 /**
@@ -67,13 +68,26 @@ const DEFAULT_SOURCE = "<manifest>";
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isPlainRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-  // A `Map` IS REFUSED, not quietly emptied. It passes the two tests above, and every read below
-  // goes through `Object.entries`, which answers `[]` for one — so a manifest carrying a `Map` of
-  // tiebreakerLocalesByLanguageCode validated cleanly and lost every order it declared, with a fingerprint identical to
-  // declaring none. Found by review during S11b; no JSON can produce a `Map`, so the only way to
-  // reach it is programmatically, which is exactly the caller who would never see the loss.
-  && !(value instanceof Map) && !(value instanceof Set);
+  Object.prototype.toString.call(value) === "[object Object]" && !isReadonlyMap(value);
+
+/**
+ * Normalize orders before computing a fingerprint. Retain the first spelling for
+ * diagnostics so neither an alias nor a case variant can overwrite another order.
+ * @param {Iterable<readonly [string, unknown]>} entries
+ */
+export function normalizeManifestTiebreakers(entries) {
+  /** @type {Record<string, readonly string[]>} */
+  const orders = Object.create(null);
+  const spellings = new Map();
+  for (const [rawCode, candidates] of entries) {
+    const code = claimTiebreakerLanguageCode(rawCode, spellings, configurationError);
+    requireManifestTag(rawCode, "A manifest tiebreaker key");
+    if (!Array.isArray(candidates))
+      throw configurationError(`The tiebreakerLocalesByLanguageCode for '${code}' must be an array of locale tags`);
+    orders[code] = Object.freeze(candidates.map((tag, i) => requireManifestTag(tag, `The tiebreaker for '${code}' at index ${i}`)));
+  }
+  return orders;
+}
 
 /**
  * A manifest file tag: well-formed AND known to the pinned CLDR data.
@@ -268,16 +282,7 @@ export function validateStringsManifest(input, options = {}) {
   }
 
   if (!isPlainRecord(input.tiebreakerLocalesByLanguageCode)) throw configurationError("A manifest's tiebreakerLocalesByLanguageCode must be an object");
-  /** @type {Record<string, readonly string[]>} */
-  const tiebreakerLocalesByLanguageCode = Object.create(null);
-  for (const [rawTag, candidates] of Object.entries(input.tiebreakerLocalesByLanguageCode)) {
-    const tag = requireManifestTag(rawTag, "A manifest tiebreaker key");
-    if (!Array.isArray(candidates))
-      throw configurationError(`The tiebreakerLocalesByLanguageCode for '${tag}' must be an array of locale tags`);
-    tiebreakerLocalesByLanguageCode[tag] = Object.freeze(
-      candidates.map((candidate, index) => requireManifestTag(candidate, `The tiebreaker for '${tag}' at index ${index}`)),
-    );
-  }
+  const tiebreakerLocalesByLanguageCode = normalizeManifestTiebreakers(Object.entries(input.tiebreakerLocalesByLanguageCode));
 
   validateManifestTiebreakers(files, tiebreakerLocalesByLanguageCode);
 
@@ -321,8 +326,8 @@ export function validateStringsManifest(input, options = {}) {
     // assumed. `validateManifestTiebreakers` groups files by PRIMARY LANGUAGE and skips undetermined
     // and private-use tags outright — "they carry no broad-language matching semantics, so two of
     // them create no ambiguity for a tiebreaker to resolve" — so `primaryLanguage("und-bokmal")` is
-    // the empty string and a manifest tiebreaker keyed 'und' is itself refused ("declares tiebreakerLocalesByLanguageCode
-    // for 'und' but no file for that language"). A message telling a publisher to add one would send
+    // the empty string and a manifest tiebreaker keyed 'und' is itself refused (it cannot identify a
+    // primary language). A message telling a publisher to add one would send
     // them at a door that is locked. For a LANGUAGE-BEARING fallback the tiebreaker above is the
     // remedy and is already mandatory, so this arm is reached only by the undetermined case.
     if (elected === undefined)
@@ -377,7 +382,11 @@ export function validateStringsManifest(input, options = {}) {
 export function localeConfigurationForManifest(manifest, options = {}) {
   options = refuseUnknownOptions("localeConfigurationForManifest", options, ["limits"],
     { loadingLimits: "limits" });
-  const validated = validateStringsManifest(manifest, { limits: options.limits });
+  return configurationForValidatedManifest(validateStringsManifest(manifest, { limits: options.limits }));
+}
+
+/** @param {StringsManifestV1} validated */
+export function configurationForValidatedManifest(validated) {
   return Object.freeze({
     fallbackLocale: validated.fallbackLocale,
     // Sorted, so two manifests declaring the same locales in different orders produce the same

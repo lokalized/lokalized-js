@@ -9,6 +9,7 @@ import { validateStringsManifest, parseStringsManifest, localeConfigurationForMa
 import { catalogIdentityInputFor, catalogIdentityBytes, computeCatalogIdentity } from "../src/load/identity.js";
 import { chain, fetchSet } from "../src/load/planning.js";
 import { loadStrings } from "../src/load/fetch-loader.js";
+import { loadStringsFromFiles } from "../src/node/file-loader.js";
 import { createStrings } from "../src/core/index.js";
 import { createSsrStamp, validateSsrStamp } from "../src/ssr/index.js";
 import { wholeManifestPlan } from "../src/load/run-plan.js";
@@ -66,7 +67,7 @@ for (const row of [...profile.cases, ...profile.archiveCorrections]) {
 }
 
 
-test("fetch coverage records the same stable planning input", async () => {
+test("Fetch and file coverage record the same stable planning input", async () => {
   const row = profile.cases.find((/** @type {any} */ r) => r.id === "m8k.round-trip.upper");
   const authored = JSON.parse(row.input.manifestJSON);
   const body = new TextEncoder().encode('{"Hello":"Hello"}');
@@ -77,6 +78,11 @@ test("fetch coverage records the same stable planning input", async () => {
   authored.catalogFingerprint = computeCatalogIdentity(catalogIdentityInputFor(normalized)).catalogFingerprint;
   for (const lookup of ["UND-x-foo", "und-x-foo", "x-foo", "zh-und-x-foo"]) {
     const loaded = await loadStrings(authored, lookup, { fetch: async () => new Response(body) });
+    const fromFiles = await loadStringsFromFiles({ ...authored, baseUrl: "file:///catalogs/" }, lookup, {
+      readFile: async () => body,
+    });
+    assert.deepEqual(fromFiles.coverage, loaded.coverage);
+    assert.equal(createStrings({ loaded: fromFiles, localeSupplier: () => lookup }).get("Hello"), "Hello");
     assert.equal(loaded.complete, true);
     assert.deepEqual(loaded.coverage, { kind: "lookup", lookupLocale: "x-foo" });
     assert.deepEqual(Object.keys(loaded.catalogs), ["x-foo"]);

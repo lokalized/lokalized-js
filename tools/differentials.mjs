@@ -50,6 +50,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { aliasProfileSha256, changedFallbackCases, fallbackProfile, fallbackProfileSha256, selectionProfileSha256 } from "./lookup-diff/fallback-order.mjs";
 import { specPath } from "./iana-artifact.mjs";
 import { leftoversIn, privateTemporaryDirectory, temporaryEnvironment } from "./temp-hygiene.mjs";
 
@@ -198,6 +199,14 @@ try {
 for (const name of DIFFERENTIALS) {
   const entry = record.differentials?.[name];
   if (!entry) { problems.push(`diff:${name} has no recorded run`); continue; }
+  if (name === "lookup" && (entry.facts?.fallbackProfileSha256 !== fallbackProfileSha256 ||
+      entry.facts?.selectionProfileSha256 !== selectionProfileSha256 ||
+      entry.facts?.aliasProfileSha256 !== aliasProfileSha256 ||
+      entry.facts?.exercised?.correctedWalks !== 24 ||
+      entry.facts?.exercised?.fallbackProfileCases !== fallbackProfile.cases.length ||
+      entry.facts?.exercised?.historicalFallbackDifferences !== changedFallbackCases.length)) {
+    problems.push("diff:lookup must measure the current fallback profile and its historical Java differences; re-run npm run diff:all");
+  }
   const oracleLibrary = entry.facts?.oracle?.librarySourcesSha256;
   if (LIBRARY_ORACLE_DIFFERENTIALS.includes(name) && typeof oracleLibrary !== "string")
     problems.push(`diff:${name} records no facts.oracle.librarySourcesSha256, so nothing says which lokalized-java ` +

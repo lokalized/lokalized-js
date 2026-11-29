@@ -11,13 +11,13 @@ Every rule below is arbitrated against the Java implementation by an executed te
 by description.
 
 ```bash
-npm install lokalized@1.0.0
+npm install lokalized@1.1.0
 ```
 
-The installation and CDN examples pin `1.0.0` so they identify the same package release.
+The installation and CDN examples pin `1.1.0` so they identify the same package release.
 Use an explicit version in CDN URLs when deploying browser applications.
 
-Requires Node 20+ or any modern browser. **Zero dependencies.** ESM only.
+Requires Node 20+ or a modern browser. The ESM library has zero runtime dependencies. npm installs esbuild as an optional build-time dependency for the catalog compiler.
 Node 20 reached end of life on 2026-04-30 and the floor names it because a great many projects
 still run it — nothing here needs a newer runtime, and CI proves that on a `20` leg. Choose it
 deliberately.
@@ -333,6 +333,12 @@ cart.get("Cart", { count: CARDINALITY_ONE });   // => "ONE book"
 
 Matching is deterministic and it is not "closest string". It follows CLDR: exact tag, then parent
 locales, then likely-script maximization, then the configured fallback.
+
+Each parent is considered in order: its exact catalog first, then its canonical
+equivalents, before moving to a more general parent. Thus `eng-001` can satisfy
+`en-AU`'s `en-001` parent before `en`. Canonical fallback preserves the original
+request's explicit region and script: `prs-GB` cannot regain the `AF` default
+from bare `prs` after dropping `GB`. The Java compatibility section describes the effect on older servers.
 
 <!-- example: matching -->
 
@@ -2659,9 +2665,135 @@ WebCrypto — the library carries its own synchronous SHA-256. Only verifying a 
 it. For a `connect-src` policy: a subset load is one GET per catalog in the chain, on the manifest's
 own origin, with request init `{ mode: "cors", credentials: "same-origin" }`.
 
+### Precompiling browser catalogs
+
+Starting in 1.1.0, `lokalized compile` optionally builds a browser ES module from a directory of ordinary locale-named JSON files. Install the package as a development dependency if you only use it during the build. Add these npm scripts to compile translations before your application's existing `build` script and check previously generated files in CI.
+
+```json
+{
+  "scripts": {
+    "build:i18n": "lokalized compile --catalogs locales --out public/i18n --fallback en",
+    "prebuild": "npm run build:i18n",
+    "check:i18n": "npm run build:i18n -- --check"
+  }
+}
+```
+
+Choose the fallback from the locales you publish. A single-catalog build selects it automatically. If several catalogs share a language, supply their order with `--tiebreaker fr,fr-CA`. Validation errors identify the source file and, for expression errors, the message and expression to fix.
+
+The compiler uses the ordinary SDK loading budgets. For example, an app with 120,000 translation nodes across its locales can append `--limit maximumTranslationNodes=120000` to its build command. Repeat `--limit NAME=INTEGER` to adjust individual budgets. The names are `maximumInputBytes`, `maximumReaderCharacters`, `maximumJsonNestingDepth`, `maximumTotalInputBytes`, `maximumLocalizedStringsFiles`, `maximumTranslationNodes`, `maximumWarnings`, and the directory traversal limit `maximumDiscoveryEntries`. The same settings apply to `--check`.
+
+Serve `public/` as the web root and import `loadStrings` and `supportedLocales` from `./i18n/strings.js` in your page. The read-only `supportedLocales` array contains the canonical tags your application can offer in a language picker. A filename such as `iw.json` appears as `he` in that list, and either spelling works with `loadStrings`. The application selects the language. Calling `loadStrings()` without a tag selects the configured fallback.
+
+Await `loadStrings("en")` once, then use the returned `strings.get(key, values)` synchronously. When the user switches languages, await `loadStrings(newLocale)` before replacing the active instance and rendering again. Compiled lookups use the default per-key fallback behavior and the supplying locale's rules when rendering a fallback message.
+
+The library defaults to returning the interpolated key when translation fails. To make strict lookups the app default, define `const loadAppStrings = locale => loadStrings(locale, { strict: true })` in your app's localization module. Use `await loadAppStrings(locale)` on startup and whenever the language changes.
+
+Each `get` inherits the loaded instance's setting. A third argument overrides it for one call. For example, `strings.get("Welcome, {{name}}!", { name: "Ana" }, { strict: false })` can return `"Welcome, Ana!"` on a strict instance. In the other direction, `strings.get("checkout.title", undefined, { strict: true })` makes a required heading throw on failure. Use `undefined` for the second argument when there are no placeholders.
+
+In both modes, a missing key or unmatched conditional alternative advances to the next eligible locale. If every catalog misses, strict `get` throws with code `MISSING_TRANSLATION`. If a selected translation fails to render, strict `get` surfaces the rendering error immediately.
+
+To make translation warnings fail a build, append `--limit maximumWarnings=0` to the compile command. For a missing plural form, the error identifies the source file, message key, placeholder, and category. The same option works with `--check`.
+
+The compiler includes fallback entries only for keys that can reach them. For example, when every French message supplies a translation except one missing key, a French session loads just that key from English. A French message that contains only conditional alternatives can still need the English entry when none of its alternatives match. The compiler uses those reachable messages to choose rendering code, so a plural used only by an unreachable English entry adds no plural rules to the French download. Languages with the same rendering features can share a runtime.
+
+Import optional language-form constants and exact-number helpers from the generated `./i18n/values.js`. For example, `import { GENDER_FEMININE, decimal } from "./i18n/values.js"` supplies the values for `strings.get(key, { heOrShe: GENDER_FEMININE, count: decimal("1.00") })`. The decimal retains the two visible fraction digits for plural selection. The module also exports `pluralOperands`. A page that only imports `strings.js` skips this download.
+
+`--check` compares the files needed by the current build byte for byte and exits with status 1 when files are missing or stale. It reads the output directory without writing to it. For generated files tracked in Git, add the following line to the app's root `.gitattributes`, adjusting the directory to match `--out`. This keeps the content hashes reproducible on checkouts that use CRLF. Running the compiler restores generated files whose only change was Git's line-ending conversion.
+
+```gitattributes
+public/i18n/** text eol=lf
+```
+
+Deploy the entire generated directory, including its license text file. Upload the hashed files before replacing the stable modules, keep older assets for active sessions, and allow browsers to revalidate `strings.js` and `values.js`. Both modules come with TypeScript declarations that can accompany the assets into a separate frontend.
+
+#### Bundling the generated modules with esbuild
+
+Serving the compiled directory directly preserves its per-locale downloads. To import it into an application bundle instead, install esbuild as a development dependency and enable ES-module splitting. For the directory layout above, `src/app.js` imports from `../public/i18n/strings.js`. Save this script as `bundle.mjs` and run `node bundle.mjs` after compiling the catalogs. It places chunks together with the license files referenced by their comments.
+
+```js
+import { build } from "esbuild";
+import { copyFile, readdir } from "node:fs/promises";
+
+await build({
+  entryPoints: ["src/app.js"],
+  outdir: "dist",
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  minify: true,
+  chunkNames: "[name]-[hash]",
+  legalComments: "inline",
+});
+
+for (const file of await readdir("public/i18n")) {
+  if (file.startsWith("licenses-") && file.endsWith(".txt"))
+    await copyFile(`public/i18n/${file}`, `dist/${file}`);
+}
+```
+
+### Named browser bundles
+
+If a table is the only translated component on a page, its visitors can download just the messages the table uses. Keep a file such as `bundles.json` alongside your app’s `package.json`, outside the locale directory.
+
+```json
+{
+  "table": { "prefixes": ["table."], "keys": ["action.cancel"] },
+  "checkout": { "prefixes": ["checkout."] }
+}
+```
+
+```sh
+npx lokalized compile --catalogs locales --fallback en --bundles bundles.json --out public/i18n
+```
+
+Each selection is the union of its exact keys and literal, case-sensitive prefixes across all source locales. Each selector must match at least one key. Bundles may overlap. A prefix of `""` selects every key. The manifest creates one standalone directory per name. For the table, import from `./i18n/table/strings.js`. For checkout, import from `./i18n/checkout/strings.js`. Each directory has its own declarations, optional `values.js`, license text and hashed assets.
+
+Every bundle retains the supported locales and normal per-key fallback. If Arabic has none of the selected keys and English supplies them all, the page fetches the English messages and skips the empty Arabic catalog. Arabic still determines text direction when displaying a missing key. Compile prints a cold-load estimate per bundle and locale. It sums each required JavaScript response compressed separately with Brotli quality 11 and counts each requested module once. HTML, HTTP headers and the optional `values.js` import are outside that estimate. Visiting two bundles may download shared messages or runtime code twice because each directory has independent URLs.
+
+#### Deploying a new release
+
+Compile each production release into a fresh staging directory. For a deployment named `r42`, these commands build and verify a new `public/releases/r42/i18n` directory.
+
+```sh
+npx lokalized compile --catalogs locales --fallback en --bundles bundles.json --out public/releases/r42/i18n
+npx lokalized compile --catalogs locales --fallback en --bundles bundles.json --out public/releases/r42/i18n --check
+```
+
+Upload that release directory, then have the new page import `./releases/r42/i18n/table/strings.js`. Give the next release its own ID. A bundle removed or renamed in that release has no entry at its former name under the new URL. Previously loaded pages can still fetch assets from their original release while you retain it.
+
+When reusing a directory locally, `--check` verifies the files the current build requires. An earlier full entry or retired bundle directory can still exist there and serve its previous translations. A fresh staging directory also handles the switch from a full build to named bundles.
+
+### Checking the source catalogs
+
+Use the reference catalog to define the inputs the application supplies. If English reads `name` and French reads `nom` for the same message, lint reports the French key and unexpected input. A translation may omit an input or use its own generated placeholder name. Predicates, plural selectors, and range endpoints can also read caller inputs.
+
+```sh
+npx lokalized lint --catalogs locales --reference en
+npx lokalized lint --catalogs locales --reference en --require-complete fr --format json
+```
+
+Missing reference keys and locale-only keys are informational by default. Repeat `--require-complete TAG` for each locale that must supply all reference keys. The command also reports parse errors and missing plural forms. Errors exit with status 1. To fail on the first language-form warning, add `--limit maximumWarnings=0`. A single source locale is its own reference by default. Both locale flags accept equivalent spellings such as `he` and `iw` for the same source catalog. A conditional entry counts as present even if an unmatched alternative falls back to another language.
+
+The JSON report has `ok`, `scanComplete`, severity counts, and diagnostics with a code, message and source, plus a locale, key or input when available. If a parse error or resource limit interrupts the scan, `scanComplete` is false and the report includes warnings already found. Cross-catalog comparisons require a complete scan. By default the report retains up to 1,000 diagnostics. Use `--limit maximumLintDiagnostics=N` to change that number. The counts include any omitted diagnostics. Run lint on source files during editing or in CI. Use `compile --check` separately when CI should also check generated artifacts for staleness.
+
+### Catalog-specific TypeScript
+
+The compiler writes a `strings.d.ts` alongside each `strings.js`, including the default full build. Import `TypedStrings` from the entry you use and annotate the result of `loadStrings`. For a table with the source message `"table.greeting": "Hello, {{name}}!"`, the compiler can then check both the key and the input name.
+
+```ts
+import { loadStrings, type MessageInputs, type TypedStrings } from "./i18n/table/strings.js";
+
+const strings: TypedStrings = await loadStrings("en");
+const values: MessageInputs["table.greeting"] = { name: "Ada" };
+strings.get("table.greeting", values);
+```
+
+`MessageKey` is the union of keys selected for that entry. `SupportedLocale` is the union of its canonical locale tags. An input required on every path in any one translation is required for the shared `TypedStrings` handle. For example, if English always uses `name` and French omits it, supplying `name` makes the same call valid after switching languages. The compiler follows nested generated placeholders, first-match order, and short-circuit conditions. Suppose the first alternative displays `{{count}} items` when `showCount == 1`, and the next tests `count == 0`. The shared type requires `count` because the first match displays it and the remaining path tests it. The analysis treats each comparison as potentially true or false. Inputs used on only some paths in each translation are optional in the declaration and may be needed for a particular lookup. A name used only in the readable fallback key is also optional. For a plural placeholder named `books` selected by `bookCount`, supply `bookCount`. Object-literal lookups catch misspelled names. Input values have type `unknown`, and a dynamic `ReadonlyMap` also works. When an application intentionally looks up arbitrary keys, the inferred result of `await loadStrings(locale)` accepts a plain `string`. These declarations add no browser JavaScript.
+
 ### Loading from a browser without a bundler
 
-**The package ships a prebuilt browser distribution.** `package.json`'s `files` is `["src/", "types/", "dist/", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md", "README.md", "Documentation/JAVASCRIPT-GUIDE.md", "CHANGELOG.md", "measurements/lokalized-parity.json", "DIVERGENCES.md"]`, and `dist/browser/`
+**The package ships a prebuilt browser distribution.** `package.json`'s `files` is `["src/", "types/", "dist/", "compiler/", "examples/precompiled/README.md", "examples/precompiled/index.html", "examples/readme/books/pt-BR.json", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md", "./README.md", "Documentation/JAVASCRIPT-GUIDE.md", "CHANGELOG.md", "measurements/lokalized-parity.json", "DIVERGENCES.md"]`, and `dist/browser/`
 holds the built form: one classic script, one single-file module root, and a module entry per
 optional subpath. Everything below loads it straight from a CDN with no build step of your own.
 
@@ -2669,8 +2801,8 @@ The host in these examples is jsDelivr, which serves any published npm package a
 `https://cdn.jsdelivr.net/npm/<package>@<version>/<path>` — no account, no configuration. It was
 chosen over unpkg on one measurement that decides it for this package: **unpkg does not serve
 brotli**, and the second column of the size table below is brotli. Substitute your own host freely;
-the paths are what matter. These URLs name a published version, so they resolve as written; the
-`./node_modules/…` form below needs no network at all and is the one to use offline.
+the paths are what matter. The versioned CDN URLs become available when this release is published.
+Use the `./node_modules/…` paths below with a locally installed package to work offline.
 
 **Pin an exact version. Never `latest`.** A moving target is a catalog format and a pinned CLDR
 snapshot changing under a page you already shipped, and this library's whole premise is that two
@@ -2682,7 +2814,7 @@ No modules, no import map, no build step — `lokalized.global.js` is a classic 
 one global:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.global.js"></script>
 <script>
   const strings = lokalized.createStrings({
     localizedStringSupplier: () => ({ en: { Hi: "Hello {{name}}" }, fr: { Hi: "Bonjour {{name}}" } }),
@@ -2714,7 +2846,7 @@ write the URL, you need no map at all:
 
 ```html
 <script type="module">
-  import { createStrings } from "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.js";
+  import { createStrings } from "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.js";
 
   const strings = createStrings({
     localizedStringSupplier: () => ({ en: { Hi: "Hello {{name}}" }, fr: { Hi: "Bonjour {{name}}" } }),
@@ -2760,14 +2892,14 @@ The same eight over the network:
 <script type="importmap">
 {
   "imports": {
-    "lokalized":                "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/lokalized.js",
-    "lokalized/core":           "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/core.js",
-    "lokalized/parse":          "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/parse.js",
-    "lokalized/load":           "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/load.js",
-    "lokalized/ssr":            "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/ssr.js",
-    "lokalized/negotiate":      "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/negotiate.js",
-    "lokalized/data/ordinal":   "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/data/ordinal.js",
-    "lokalized/data/ranges":    "https://cdn.jsdelivr.net/npm/lokalized@1.0.0/dist/browser/data/ranges.js"
+    "lokalized":                "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/lokalized.js",
+    "lokalized/core":           "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/core.js",
+    "lokalized/parse":          "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/parse.js",
+    "lokalized/load":           "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/load.js",
+    "lokalized/ssr":            "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/ssr.js",
+    "lokalized/negotiate":      "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/negotiate.js",
+    "lokalized/data/ordinal":   "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/data/ordinal.js",
+    "lokalized/data/ranges":    "https://cdn.jsdelivr.net/npm/lokalized@1.1.0/dist/browser/data/ranges.js"
   }
 }
 </script>
@@ -3070,11 +3202,11 @@ second table. Both columns are re-derived on every run, so they describe this co
 
 | import | minified | brotli |
 |---|---|---|
-| `import { createStrings } from "lokalized"` | 183,208 | 54,472 |
-| `import { createLocaleMatcher, parseLanguageRanges } from "lokalized/negotiate"` | 89,580 | 31,269 |
+| `import { createStrings } from "lokalized"` | 184,720 | 54,916 |
+| `import { createLocaleMatcher, parseLanguageRanges } from "lokalized/negotiate"` | 93,352 | 32,323 |
 | `import { createSsrStamp, validateSsrStamp } from "lokalized/ssr"` | 6,810 | 2,043 |
 | `import { GENDER_FEMININE } from "lokalized"` | 2,350 | 914 |
-| the four above, in one bundle | 225,321 | 64,805 |
+| the four above, in one bundle | 228,685 | 66,071 |
 <!-- bundle-table:end -->
 
 <!-- dist-table:start -->
@@ -3084,15 +3216,15 @@ what a browser fetches for that entry: the entry plus every chunk it imports.
 
 | load | files | raw | brotli |
 |---|---|---|---|
-| `lokalized` | 1 | 186,476 | 55,320 |
-| `lokalized/core` | 8 | 185,767 | 55,138 |
-| `lokalized/parse` | 5 | 159,872 | 48,818 |
-| `lokalized/load` | 8 | 179,631 | 54,119 |
+| `lokalized` | 1 | 188,000 | 55,852 |
+| `lokalized/core` | 8 | 187,361 | 55,659 |
+| `lokalized/parse` | 5 | 163,038 | 49,768 |
+| `lokalized/load` | 8 | 183,830 | 55,222 |
 | `lokalized/ssr` | 3 | 7,844 | 2,436 |
-| `lokalized/negotiate` | 4 | 91,162 | 31,782 |
-| `lokalized/data/ordinal` | 9 | 192,476 | 56,637 |
-| `lokalized/data/ranges` | 9 | 195,004 | 56,923 |
-| `lokalized.global.js`, the classic script | 1 | 246,479 | 69,370 |
+| `lokalized/negotiate` | 4 | 95,005 | 32,911 |
+| `lokalized/data/ordinal` | 9 | 194,070 | 57,251 |
+| `lokalized/data/ranges` | 9 | 196,598 | 57,366 |
+| `lokalized.global.js`, the classic script | 1 | 249,858 | 70,443 |
 <!-- dist-table:end -->
 
 **What a no-build page downloads.** The table above is what a bundler produces from the source; this
@@ -3110,13 +3242,13 @@ larger, so a figure quoted in it overstates what a visitor on a modern CDN actua
 not printed here, because a number nothing re-derives is how this section came to be wrong before.
 
 Three things are worth reading off that table. **Half of the root bundle is one pinned CLDR table** —
-replacing `likely-subtags` with an empty one takes the same bundle from 183,208 to 160,279 minified
+replacing `likely-subtags` with an empty one takes the same bundle from 184,720 to 161,791 minified
 bytes, which is the price of resolving `fr-CH` to `fr` without asking the host. **The tables are
-shared, not duplicated**: adding three more subpaths to the root costs 42,113 bytes, not another
+shared, not duplicated**: adding three more subpaths to the root costs 43,965 bytes, not another
 whole copy. And **`lokalized/ssr` carries no pinned data at all**, which is what lets the stamp
 module sit in a page that does no matching.
 
-`lokalized/data/ordinal` adds 5,778 minified bytes and `lokalized/data/ranges` 8,327 — and neither is
+`lokalized/data/ordinal` adds 5,777 minified bytes and `lokalized/data/ranges` 8,326 — and neither is
 reachable from `lokalized`, so you pay for them only by importing them.
 
 The package is ESM-only, because the export map declares no CommonJS condition — dynamic `import()`
@@ -3136,7 +3268,7 @@ Object.keys(await import("lokalized/ssr"));   // => ["createSsrStamp", "validate
 ```
 
 `sideEffects` is declared `false` and bundlers honor it — removing that field takes the
-single-constant import from 2,350 to 78,524 minified bytes, 33× larger.
+single-constant import from 2,350 to 61,016 minified bytes, 26× larger.
 
 ---
 
@@ -3148,8 +3280,8 @@ language's type system, runtime, or API conventions require a different represen
 uses options objects and factory functions, BCP 47 strings instead of `Locale` objects, and `Error`
 classes instead of Java's `Exception` classes.
 
-The following candidate names are being aligned before the stable 1.0.0 release. The old spellings are
-not aliases; update callers, manifests, and TypeScript imports together:
+The stable 1.0.0 release introduced these shared names. When upgrading from a release candidate,
+update callers, manifests, and TypeScript imports together.
 
 | Earlier JavaScript name | Shared name |
 |---|---|
@@ -3197,7 +3329,15 @@ Java's locale suppliers receive a matcher; JS's suppliers take no arguments and 
 negotiates them first and returns a `localeMatchResult` option. Both JS choices keep the full
 negotiation module out of a browser bundle that uses only direct locale tags.
 
-For 1.0.0, JavaScript fixes runtime limits at their defaults, while Java permits customization.
+JS 1.1.0 and the Java 3.1.3 correction choose the nearest equivalent parent consistently.
+With `en` and `eng-001` catalogs, for example, JS selects world English (`eng-001`) for
+`en-AU`. Java 3.1.0 and 3.1.2 select `en` through language-range negotiation and `eng-001`
+through direct message lookup. With an older Java server, independent browser negotiation
+can therefore change the displayed wording. For a consistent initial render, negotiate a
+supported tag once on the server, render with that tag, and pass it to the browser.
+[Catalogs affected by the fallback correction](../DIVERGENCES.md#locale-selection-before-java-313)
+
+JavaScript 1.1.0 uses the default runtime limits. Java permits customization.
 Java's plural-category example-value helpers are also not exposed by JS. These are explicit
 capability differences to revisit during the post-1.0.0 parity review; naming alignment does not
 declare full API or behavioral parity. Browser selection, manifest loading, and SSR verification are

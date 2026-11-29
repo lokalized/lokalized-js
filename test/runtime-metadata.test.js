@@ -83,10 +83,13 @@ function ianaFingerprintProjection(lock) {
   };
 }
 
-test("producerVersion IS package.json's version", () => {
+test("the runtime producer and npm lockfile agree with the package version", async () => {
   // Plan 6.4 compares this field EXACTLY across the hydration boundary, so a release that bumps the
   // package and not this constant would ship stamps claiming the previous build.
   assert.equal(RUNTIME_METADATA.producerVersion, pkg.version);
+  const lock = JSON.parse(await readFile(new URL("package-lock.json", root), "utf8"));
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
 });
 
 test("producerImplementation is the plan's literal, NOT the package name", () => {

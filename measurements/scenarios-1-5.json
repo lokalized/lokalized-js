@@ -2,20 +2,20 @@
   "formatVersion": 1,
   "note": "No thresholds, by A3 (M7 clause 19) and A4/A7 (restated as A33, 2026-09-25): recorded, ratcheted where a ratchet exists, reported where none does. A green run shows the figures cannot grow unnoticed; it does not show that any of them meets a number. Frozen late: plan 9.2:2814-2817 says scenarios 1-5 \"freeze at M2 exit\"; this suite was first frozen on 2026-09-25, on scenario 6's precedent (freeze now, and make every later comparison mean something). The deviation is the record.",
   "suite": {
-    "revision": 4,
-    "sha256": "b39974d5a44f9e9d979c7af6550d21c3394005b2156fd85b3d4142544988a1e6"
+    "revision": 5,
+    "sha256": "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def"
   },
   "compressors": {
     "zlib": "1.3.1-e00f703",
     "brotli": "1.2.0"
   },
   "run": {
-    "tarballSha256": "ea99cd17b0c23611530ec1806f24b43209888df9b112048f18572f1ca31f6445",
-    "outputGraphSha256": "aa166135e86ebc92f0f6f86019b30feb1a8bb70f2f14f42934df1abcf6706fce",
+    "tarballSha256": "d26b866eddcc7b9620aa1df468e289c116c698a4681cda87c8eaaa0d824aa488",
+    "outputGraphSha256": "8a52d67770406a6f376a156d6f7d09ed07ab33b489b9ace6fa6bc4b4de18b63d",
     "dataFingerprint": "9b4f24165b6dd1ee6dbb5f0822abc7bcde49c5b94d35903045826b45e1f30e68",
     "ianaDataFingerprint": "87b3a43b03f490206cead05d865357bd7cfc3953a52ec4d8405243f699385815",
     "identityRebuild": "36 of 36 shipped dist/browser files byte-identical",
-    "resultSha256": "3b26e16ec00dfda7cb6d38039d8638d8adebbace5594c3ad314146820d528670",
+    "resultSha256": "ba2bf6fbf80d42930b2d6bed1836187de716f65ded6296895366df577e664c12",
     "environment": {
       "node": "v24.15.0",
       "v8": "13.6.233.17-node.48",
@@ -28,8 +28,8 @@
   "scenarios": {
     "1": {
       "title": "self-contained no-build browser root",
-      "revision": 4,
-      "recipeSha256": "a51259ceb1f9ded550669cdbaebedbfe5beec0bffb2ae580ab518c88bf4fb555",
+      "revision": 5,
+      "recipeSha256": "fe0364bb8385156c8311b2ea27fe4bd24ac817cddbd321c48686d77afb592dab",
       "fixtureSha256": "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c",
       "variants": {
         "root module": {
@@ -38,13 +38,13 @@
             "lokalized.js"
           ],
           "columns": {
-            "rawSource": 772018,
-            "rawModules": 33,
-            "preMinify": 364715,
-            "minified": 186481,
-            "gzip9": 66948,
-            "brotliQ11": 55261,
-            "brotliQ5": 62264,
+            "rawSource": 754407,
+            "rawModules": 34,
+            "preMinify": 364975,
+            "minified": 188000,
+            "gzip9": 67506,
+            "brotliQ11": 55852,
+            "brotliQ5": 62762,
             "requests": 1
           },
           "dataRows": {
@@ -83,23 +83,24 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 8.478,
-            "constructMs": 1.925,
-            "firstRenderMs": 1.879,
-            "retainedBytes": 2615112
+            "importMs": 26.829,
+            "constructMs": 2.9,
+            "firstRenderMs": 3.244,
+            "retainedBytes": 2626520
           }
         }
       }
     },
     "2": {
       "title": "bundler import of `lokalized`",
-      "revision": 4,
-      "recipeSha256": "1b9e6c1b81e102d304d682449ffcb30d15d66ed1d78bd98b7c014aaf9c52c38c",
+      "revision": 5,
+      "recipeSha256": "a43f14365cfaa92e0655aa1e4fc5a1035ba8df86387c5d511b68d2f251d536da",
       "fixtureSha256": "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c",
       "variants": {
         "esbuild": {
@@ -108,13 +109,13 @@
             "(one bundle)"
           ],
           "columns": {
-            "rawSource": 772018,
-            "rawModules": 33,
-            "preMinify": 360075,
-            "minified": 183237,
-            "gzip9": 66007,
-            "brotliQ11": 54410,
-            "brotliQ5": 61368,
+            "rawSource": 754407,
+            "rawModules": 34,
+            "preMinify": 360287,
+            "minified": 184744,
+            "gzip9": 66568,
+            "brotliQ11": 54948,
+            "brotliQ5": 61891,
             "requests": 1
           },
           "dataRows": {
@@ -153,23 +154,24 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 7.661,
-            "constructMs": 1.853,
-            "firstRenderMs": 1.793,
-            "retainedBytes": 2587112
+            "importMs": 16.523,
+            "constructMs": 2.793,
+            "firstRenderMs": 3.074,
+            "retainedBytes": 2597304
           }
         }
       }
     },
     "3": {
       "title": "`lokalized/core` with an already parsed catalog",
-      "revision": 4,
-      "recipeSha256": "cfc328fc23346bf5b7ba2074c871ec0d827eb5eb4221f9388f1f713e0f8e19bb",
+      "revision": 5,
+      "recipeSha256": "49e58e1e93d4a549b0c47850216d735c7e4f10086290648e0de5faa91b1034e9",
       "fixtureSha256": "0e07bc5372a582fe5d670354389b968d253251b5261b64dfe88c959d5d30120c",
       "variants": {
         "esbuild": {
@@ -178,13 +180,13 @@
             "(one bundle)"
           ],
           "columns": {
-            "rawSource": 758992,
-            "rawModules": 32,
-            "preMinify": 358414,
-            "minified": 181884,
-            "gzip9": 65605,
-            "brotliQ11": 54111,
-            "brotliQ5": 60890,
+            "rawSource": 741895,
+            "rawModules": 33,
+            "preMinify": 358626,
+            "minified": 183387,
+            "gzip9": 66448,
+            "brotliQ11": 54492,
+            "brotliQ5": 61638,
             "requests": 1
           },
           "dataRows": {
@@ -222,37 +224,38 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 7.62,
-            "constructMs": 1.61,
-            "firstRenderMs": 1.774,
-            "retainedBytes": 2558992
+            "importMs": 12.912,
+            "constructMs": 2.589,
+            "firstRenderMs": 3.069,
+            "retainedBytes": 2570040
           }
         },
         "no-build core.js": {
           "form": "no-build",
           "files": [
-            "chunks/chunk-4LAQU2SK.js",
+            "chunks/chunk-2L2PAYFI.js",
+            "chunks/chunk-4MMZC7AG.js",
+            "chunks/chunk-C3PHRGMP.js",
+            "chunks/chunk-GXFPYFOP.js",
             "chunks/chunk-HYRKH33S.js",
-            "chunks/chunk-LJCYBSJ6.js",
             "chunks/chunk-QU3LBEYR.js",
-            "chunks/chunk-R2EDDRQC.js",
-            "chunks/chunk-TXPIZ4NS.js",
-            "chunks/chunk-YOEZMB6G.js",
+            "chunks/chunk-QZ27IQ2I.js",
             "core.js"
           ],
           "columns": {
-            "rawSource": 758992,
-            "rawModules": 32,
-            "preMinify": 365876,
-            "minified": 185772,
-            "gzip9": 68801,
-            "brotliQ11": 57472,
-            "brotliQ5": 64398,
+            "rawSource": 741895,
+            "rawModules": 33,
+            "preMinify": 366345,
+            "minified": 187361,
+            "gzip9": 69470,
+            "brotliQ11": 57921,
+            "brotliQ5": 65014,
             "requests": 8
           },
           "dataRows": {
@@ -290,23 +293,24 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 8.645,
-            "constructMs": 1.638,
-            "firstRenderMs": 1.803,
-            "retainedBytes": 2735632
+            "importMs": 16.281,
+            "constructMs": 2.789,
+            "firstRenderMs": 3.186,
+            "retainedBytes": 2747936
           }
         }
       }
     },
     "4": {
       "title": "root plus ordinal data",
-      "revision": 4,
-      "recipeSha256": "dc875adaab0eda678e09711cb4853ad58c99e5ccadbcec27f8a3652c7024173c",
+      "revision": 5,
+      "recipeSha256": "6bfbcbd36f64bb7ed2a31176ca91ad0d652f152779abf392d66180b034e1f2d2",
       "fixtureSha256": "08aaf60d391b58ece02ca4b5d15137ee28974f14e119d0ec82d91eddab9d435c",
       "variants": {
         "esbuild": {
@@ -315,13 +319,13 @@
             "(one bundle)"
           ],
           "columns": {
-            "rawSource": 791636,
-            "rawModules": 35,
-            "preMinify": 370698,
-            "minified": 188720,
-            "gzip9": 67732,
-            "brotliQ11": 55758,
-            "brotliQ5": 62868,
+            "rawSource": 773206,
+            "rawModules": 36,
+            "preMinify": 370910,
+            "minified": 190226,
+            "gzip9": 68256,
+            "brotliQ11": 56136,
+            "brotliQ5": 63353,
             "requests": 1
           },
           "dataRows": {
@@ -364,39 +368,40 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 8.27,
-            "constructMs": 1.391,
-            "firstRenderMs": 1.528,
-            "retainedBytes": 2640520
+            "importMs": 16.014,
+            "constructMs": 2.116,
+            "firstRenderMs": 2.355,
+            "retainedBytes": 2643728
           }
         },
         "no-build core.js + data/ordinal.js": {
           "form": "no-build",
           "files": [
-            "chunks/chunk-4LAQU2SK.js",
+            "chunks/chunk-2L2PAYFI.js",
+            "chunks/chunk-4MMZC7AG.js",
+            "chunks/chunk-C3PHRGMP.js",
+            "chunks/chunk-FULZC2ZP.js",
+            "chunks/chunk-GXFPYFOP.js",
             "chunks/chunk-HYRKH33S.js",
-            "chunks/chunk-LJCYBSJ6.js",
             "chunks/chunk-QU3LBEYR.js",
-            "chunks/chunk-R2EDDRQC.js",
-            "chunks/chunk-TXPIZ4NS.js",
-            "chunks/chunk-YOEZMB6G.js",
-            "chunks/chunk-ZKOUENNF.js",
+            "chunks/chunk-QZ27IQ2I.js",
             "core.js",
             "data/ordinal.js"
           ],
           "columns": {
-            "rawSource": 791636,
-            "rawModules": 35,
-            "preMinify": 379347,
-            "minified": 193412,
-            "gzip9": 71901,
-            "brotliQ11": 60242,
-            "brotliQ5": 67387,
+            "rawSource": 773206,
+            "rawModules": 36,
+            "preMinify": 379816,
+            "minified": 195001,
+            "gzip9": 72571,
+            "brotliQ11": 60690,
+            "brotliQ5": 68002,
             "requests": 10
           },
           "dataRows": {
@@ -439,23 +444,24 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 9.777,
-            "constructMs": 1.368,
-            "firstRenderMs": 1.557,
-            "retainedBytes": 2860608
+            "importMs": 16.767,
+            "constructMs": 1.946,
+            "firstRenderMs": 2.476,
+            "retainedBytes": 2863768
           }
         }
       }
     },
     "5": {
       "title": "root plus range data",
-      "revision": 4,
-      "recipeSha256": "4d3d0b3ec32dd9fe823ab7e249e0186e5225d607b3aa3b3ea892dcc2696868bb",
+      "revision": 5,
+      "recipeSha256": "5aa5fce7933c07b2292f8b040baf9d69877794a97d5d98fdd6f2c5fddb4f909c",
       "fixtureSha256": "e58cdbf2da4bfe47eea335c15eec1a5a31936216766c49950f8efe87a5db5ad4",
       "variants": {
         "esbuild": {
@@ -464,13 +470,13 @@
             "(one bundle)"
           ],
           "columns": {
-            "rawSource": 796511,
-            "rawModules": 35,
-            "preMinify": 372694,
-            "minified": 191425,
-            "gzip9": 67831,
-            "brotliQ11": 55877,
-            "brotliQ5": 63043,
+            "rawSource": 777794,
+            "rawModules": 36,
+            "preMinify": 372906,
+            "minified": 192931,
+            "gzip9": 68357,
+            "brotliQ11": 56366,
+            "brotliQ5": 63561,
             "requests": 1
           },
           "dataRows": {
@@ -513,39 +519,40 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 8.112,
-            "constructMs": 1.638,
-            "firstRenderMs": 1.592,
-            "retainedBytes": 2650800
+            "importMs": 12.756,
+            "constructMs": 2.429,
+            "firstRenderMs": 2.49,
+            "retainedBytes": 2657672
           }
         },
         "no-build core.js + data/ranges.js": {
           "form": "no-build",
           "files": [
-            "chunks/chunk-4LAQU2SK.js",
+            "chunks/chunk-2L2PAYFI.js",
+            "chunks/chunk-4MMZC7AG.js",
+            "chunks/chunk-C3PHRGMP.js",
+            "chunks/chunk-FULZC2ZP.js",
+            "chunks/chunk-GXFPYFOP.js",
             "chunks/chunk-HYRKH33S.js",
-            "chunks/chunk-LJCYBSJ6.js",
             "chunks/chunk-QU3LBEYR.js",
-            "chunks/chunk-R2EDDRQC.js",
-            "chunks/chunk-TXPIZ4NS.js",
-            "chunks/chunk-YOEZMB6G.js",
-            "chunks/chunk-ZKOUENNF.js",
+            "chunks/chunk-QZ27IQ2I.js",
             "core.js",
             "data/ranges.js"
           ],
           "columns": {
-            "rawSource": 796511,
-            "rawModules": 35,
-            "preMinify": 381010,
-            "minified": 195940,
-            "gzip9": 71998,
-            "brotliQ11": 60334,
-            "brotliQ5": 67502,
+            "rawSource": 777794,
+            "rawModules": 36,
+            "preMinify": 381479,
+            "minified": 197529,
+            "gzip9": 72665,
+            "brotliQ11": 60782,
+            "brotliQ5": 68118,
             "requests": 10
           },
           "dataRows": {
@@ -588,15 +595,16 @@
             "src/internal/manifest-locale.js",
             "src/internal/parse-warnings.js",
             "src/internal/plural.js",
+            "src/internal/readonly-map.js",
             "src/internal/resolution-error.js",
             "src/internal/runtime-metadata.js"
           ],
           "runtime": {
             "samples": 5,
-            "importMs": 9.568,
-            "constructMs": 1.592,
-            "firstRenderMs": 1.598,
-            "retainedBytes": 2860264
+            "importMs": 19.949,
+            "constructMs": 2.485,
+            "firstRenderMs": 2.594,
+            "retainedBytes": 2867376
           }
         }
       }
@@ -1071,6 +1079,280 @@
         "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ5 67274 -> 67502 (+228, within 337)"
       ],
       "previousSha256": "b90447c64fe4e33dfd3a1bea88ab0da7262e3c8194fdbd68f529860bc36d674a"
+    },
+    {
+      "reason": "Qualify the 1.1.0 full SDK consumer graphs after the October fixes for canonical locale fallback order, exact ordinal-token detection, optional plural data provenance and linear generated-placeholder discovery. The pinned scenario bundles grow 705 to 709 minified bytes; no-build core, core with ordinals and core with ranges grow 313, 318 and 327 Brotli-q11 bytes respectively. The optional browser compiler and its generated catalogs remain outside these graphs. Recipes, graph membership, request counts and tolerances are unchanged.",
+      "date": "2026-11-28",
+      "suite": {
+        "revision": 4,
+        "sha256": "b39974d5a44f9e9d979c7af6550d21c3394005b2156fd85b3d4142544988a1e6"
+      },
+      "baselineSha256": "61aec4092a218ec24a6cdf07b1bc8f81ca494589543196dee829277bc0acce72",
+      "changes": [
+        "GROWTH: scenario 1 root module: minified grew 186481 -> 187190",
+        "GROWTH: scenario 2 esbuild: minified grew 183237 -> 183946",
+        "GROWTH: scenario 3 esbuild: minified grew 181884 -> 182589",
+        "GROWTH: scenario 3 no-build core.js: minified grew 185772 -> 186479",
+        "GROWTH: scenario 3 no-build core.js: brotliQ11 grew 57472 -> 57785 (+313), beyond its tolerance of 288",
+        "GROWTH: scenario 4 esbuild: minified grew 188720 -> 189429",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: minified grew 193412 -> 194119",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: brotliQ11 grew 60242 -> 60560 (+318), beyond its tolerance of 302",
+        "GROWTH: scenario 5 esbuild: minified grew 191425 -> 192134",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: minified grew 195940 -> 196647",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: brotliQ11 grew 60334 -> 60661 (+327), beyond its tolerance of 302",
+        "STALE: scenario 1 root module: rawSource 772018 -> 760981",
+        "STALE: scenario 1 root module: preMinify 364715 -> 363873",
+        "STALE: scenario 1 root module: gzip9 66948 -> 67154 (+206, within 335)",
+        "STALE: scenario 1 root module: brotliQ11 55261 -> 55528 (+267, within 277)",
+        "STALE: scenario 1 root module: brotliQ5 62264 -> 62424 (+160, within 312)",
+        "STALE: scenario 2 esbuild: rawSource 772018 -> 760981",
+        "STALE: scenario 2 esbuild: preMinify 360075 -> 359233",
+        "STALE: scenario 2 esbuild: gzip9 66007 -> 66211 (+204, within 331)",
+        "STALE: scenario 2 esbuild: brotliQ11 54410 -> 54678 (+268, within 273)",
+        "STALE: scenario 2 esbuild: brotliQ5 61368 -> 61553 (+185, within 307)",
+        "STALE: scenario 3 esbuild: rawSource 758992 -> 748469",
+        "STALE: scenario 3 esbuild: preMinify 358414 -> 357572",
+        "STALE: scenario 3 esbuild: gzip9 65605 -> 65812 (+207, within 329)",
+        "STALE: scenario 3 esbuild: brotliQ11 54111 -> 54317 (+206, within 271)",
+        "STALE: scenario 3 esbuild: brotliQ5 60890 -> 61076 (+186, within 305)",
+        "STALE: scenario 3 no-build core.js: rawSource 758992 -> 748469",
+        "STALE: scenario 3 no-build core.js: preMinify 365876 -> 365032",
+        "STALE: scenario 3 no-build core.js: gzip9 68801 -> 68987 (+186, within 345)",
+        "STALE: scenario 3 no-build core.js: brotliQ5 64398 -> 64574 (+176, within 322)",
+        "STALE: scenario 4 esbuild: rawSource 791636 -> 779780",
+        "STALE: scenario 4 esbuild: preMinify 370698 -> 369856",
+        "STALE: scenario 4 esbuild: gzip9 67732 -> 67949 (+217, within 339)",
+        "STALE: scenario 4 esbuild: brotliQ11 55758 -> 55852 (+94, within 279)",
+        "STALE: scenario 4 esbuild: brotliQ5 62868 -> 63034 (+166, within 315)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: rawSource 791636 -> 779780",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: preMinify 379347 -> 378503",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: gzip9 71901 -> 72090 (+189, within 360)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ5 67387 -> 67565 (+178, within 337)",
+        "STALE: scenario 5 esbuild: rawSource 796511 -> 784368",
+        "STALE: scenario 5 esbuild: preMinify 372694 -> 371852",
+        "STALE: scenario 5 esbuild: gzip9 67831 -> 68040 (+209, within 340)",
+        "STALE: scenario 5 esbuild: brotliQ11 55877 -> 55984 (+107, within 280)",
+        "STALE: scenario 5 esbuild: brotliQ5 63043 -> 63210 (+167, within 316)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: rawSource 796511 -> 784368",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: preMinify 381010 -> 380166",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: gzip9 71998 -> 72187 (+189, within 360)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ5 67502 -> 67681 (+179, within 338)"
+      ],
+      "previousSha256": "320232a3b986892706f71ce0195b5e5bdc23f53bc9b40f76732f8d3f7c954cf5"
+    },
+    {
+      "reason": "1.1.0 standalone source packing generates types and browser assets without the sibling spec; the tracked divergence report is checked by release verification.",
+      "date": "2026-11-28",
+      "suite": {
+        "revision": 5,
+        "sha256": "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def"
+      },
+      "baselineSha256": "238cb32c5a06861427c8b7a8eb0492a07d3686cf6630ac102cbf1d33ce8d5c76",
+      "changes": [
+        "GROWTH: the suite is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately",
+        "GROWTH: scenario 1 is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately",
+        "GROWTH: scenario 2 is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately",
+        "GROWTH: scenario 3 is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately",
+        "GROWTH: scenario 4 is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately",
+        "GROWTH: scenario 5 is at revision 5 and the record at 4: not comparable, so it is re-recorded deliberately"
+      ],
+      "previousSha256": "f987c5c3ae26c0f81ec3f8bb2a4fad55cf9c478391c80c89b7c8d01a65e8845f"
+    },
+    {
+      "reason": "1.1.0 preserves parsed alias groups and structural locale priority, snapshots loader inputs and recognizes read-only maps across realms.",
+      "date": "2026-11-28",
+      "suite": {
+        "revision": 5,
+        "sha256": "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def"
+      },
+      "baselineSha256": "b7fcb3aff1a817d96e4b46dc759b23b7f33873503ce5c9f9d7d2a5cfed651552",
+      "changes": [
+        "GROWTH: scenario 1 root module: rawModules grew 33 -> 34",
+        "GROWTH: scenario 1 root module: preMinify grew 363873 -> 364857",
+        "GROWTH: scenario 1 root module: minified grew 187190 -> 187751",
+        "GROWTH: scenario 1 root module: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 2 esbuild: rawModules grew 33 -> 34",
+        "GROWTH: scenario 2 esbuild: preMinify grew 359233 -> 360236",
+        "GROWTH: scenario 2 esbuild: minified grew 183946 -> 184507",
+        "GROWTH: scenario 2 esbuild: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 3 esbuild: rawModules grew 32 -> 33",
+        "GROWTH: scenario 3 esbuild: preMinify grew 357572 -> 358575",
+        "GROWTH: scenario 3 esbuild: minified grew 182589 -> 183150",
+        "GROWTH: scenario 3 esbuild: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 3 no-build core.js: rawModules grew 32 -> 33",
+        "GROWTH: scenario 3 no-build core.js: preMinify grew 365032 -> 366175",
+        "GROWTH: scenario 3 no-build core.js: minified grew 186479 -> 187083",
+        "GROWTH: scenario 3 no-build core.js: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 4 esbuild: rawModules grew 35 -> 36",
+        "GROWTH: scenario 4 esbuild: preMinify grew 369856 -> 370859",
+        "GROWTH: scenario 4 esbuild: minified grew 189429 -> 189990",
+        "GROWTH: scenario 4 esbuild: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: rawModules grew 35 -> 36",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: preMinify grew 378503 -> 379646",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: minified grew 194119 -> 194723",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 5 esbuild: rawModules grew 35 -> 36",
+        "GROWTH: scenario 5 esbuild: preMinify grew 371852 -> 372855",
+        "GROWTH: scenario 5 esbuild: minified grew 192134 -> 192695",
+        "GROWTH: scenario 5 esbuild: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "GROWTH: scenario 5 esbuild: brotliQ11 grew 55984 -> 56338 (+354), beyond its tolerance of 280",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: rawModules grew 35 -> 36",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: preMinify grew 380166 -> 381309",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: minified grew 196647 -> 197251",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: 1 module(s) entered the included graph: src/internal/readonly-map.js",
+        "STALE: scenario 1 root module: rawSource 760981 -> 760453",
+        "STALE: scenario 1 root module: gzip9 67154 -> 67392 (+238, within 336)",
+        "STALE: scenario 1 root module: brotliQ11 55528 -> 55627 (+99, within 278)",
+        "STALE: scenario 1 root module: brotliQ5 62424 -> 62693 (+269, within 313)",
+        "STALE: scenario 2 esbuild: rawSource 760981 -> 760453",
+        "STALE: scenario 2 esbuild: gzip9 66211 -> 66475 (+264, within 332)",
+        "STALE: scenario 2 esbuild: brotliQ11 54678 -> 54898 (+220, within 274)",
+        "STALE: scenario 2 esbuild: brotliQ5 61553 -> 61798 (+245, within 308)",
+        "STALE: scenario 3 esbuild: rawSource 748469 -> 747941",
+        "STALE: scenario 3 esbuild: gzip9 65812 -> 66065 (+253, within 330)",
+        "STALE: scenario 3 esbuild: brotliQ11 54317 -> 54485 (+168, within 272)",
+        "STALE: scenario 3 esbuild: brotliQ5 61076 -> 61360 (+284, within 306)",
+        "STALE: scenario 3 no-build core.js: rawSource 748469 -> 747941",
+        "STALE: scenario 3 no-build core.js: gzip9 68987 -> 69298 (+311, within 345)",
+        "STALE: scenario 3 no-build core.js: brotliQ11 57785 -> 57826 (+41, within 289)",
+        "STALE: scenario 3 no-build core.js: brotliQ5 64574 -> 64859 (+285, within 323)",
+        "STALE: scenario 4 esbuild: rawSource 779780 -> 779252",
+        "STALE: scenario 4 esbuild: gzip9 67949 -> 68184 (+235, within 340)",
+        "STALE: scenario 4 esbuild: brotliQ11 55852 -> 56083 (+231, within 280)",
+        "STALE: scenario 4 esbuild: brotliQ5 63034 -> 63269 (+235, within 316)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: rawSource 779780 -> 779252",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: gzip9 72090 -> 72395 (+305, within 361)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ11 60560 -> 60601 (+41, within 303)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ5 67565 -> 67846 (+281, within 338)",
+        "STALE: scenario 5 esbuild: rawSource 784368 -> 783840",
+        "STALE: scenario 5 esbuild: gzip9 68040 -> 68277 (+237, within 341)",
+        "STALE: scenario 5 esbuild: brotliQ5 63210 -> 63473 (+263, within 317)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: rawSource 784368 -> 783840",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: gzip9 72187 -> 72495 (+308, within 361)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ11 60661 -> 60690 (+29, within 304)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ5 67681 -> 67964 (+283, within 339)"
+      ],
+      "previousSha256": "0132f01cd9c7457e742f3aa640eff8d772c7d494a7e7036cdbce87c2cc042f39"
+    },
+    {
+      "reason": "1.1.0 validates complete explicit locale orders and cross-realm catalog bytes and preserves parsed header groups across bundled copies.",
+      "date": "2026-11-28",
+      "suite": {
+        "revision": 5,
+        "sha256": "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def"
+      },
+      "baselineSha256": "92b4818cd4cf092710d8d8611abb5492daeb5cceaad8cce537e5db4f5844f7ef",
+      "changes": [
+        "GROWTH: scenario 1 root module: minified grew 187751 -> 187948",
+        "GROWTH: scenario 2 esbuild: minified grew 184507 -> 184692",
+        "GROWTH: scenario 3 esbuild: minified grew 183150 -> 183335",
+        "GROWTH: scenario 3 esbuild: gzip9 grew 66065 -> 66421 (+356), beyond its tolerance of 331",
+        "GROWTH: scenario 3 no-build core.js: preMinify grew 366175 -> 366210",
+        "GROWTH: scenario 3 no-build core.js: minified grew 187083 -> 187314",
+        "GROWTH: scenario 4 esbuild: minified grew 189990 -> 190175",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: preMinify grew 379646 -> 379681",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: minified grew 194723 -> 194954",
+        "GROWTH: scenario 5 esbuild: minified grew 192695 -> 192880",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: preMinify grew 381309 -> 381344",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: minified grew 197251 -> 197482",
+        "STALE: scenario 1 root module: rawSource 760453 -> 754210",
+        "STALE: scenario 1 root module: preMinify 364857 -> 364840",
+        "STALE: scenario 1 root module: gzip9 67392 -> 67470 (+78, within 337)",
+        "STALE: scenario 1 root module: brotliQ11 55627 -> 55704 (+77, within 279)",
+        "STALE: scenario 1 root module: brotliQ5 62693 -> 62748 (+55, within 314)",
+        "STALE: scenario 2 esbuild: rawSource 760453 -> 754210",
+        "STALE: scenario 2 esbuild: preMinify 360236 -> 360152",
+        "STALE: scenario 2 esbuild: gzip9 66475 -> 66543 (+68, within 333)",
+        "STALE: scenario 2 esbuild: brotliQ11 54898 -> 55011 (+113, within 275)",
+        "STALE: scenario 2 esbuild: brotliQ5 61798 -> 61878 (+80, within 309)",
+        "STALE: scenario 3 esbuild: rawSource 747941 -> 741698",
+        "STALE: scenario 3 esbuild: preMinify 358575 -> 358491",
+        "STALE: scenario 3 esbuild: brotliQ11 54485 -> 54758 (+273, within 273)",
+        "STALE: scenario 3 esbuild: brotliQ5 61360 -> 61617 (+257, within 307)",
+        "STALE: scenario 3 no-build core.js: rawSource 747941 -> 741698",
+        "STALE: scenario 3 no-build core.js: gzip9 69298 -> 69451 (+153, within 347)",
+        "STALE: scenario 3 no-build core.js: brotliQ11 57826 -> 58001 (+175, within 290)",
+        "STALE: scenario 3 no-build core.js: brotliQ5 64859 -> 64993 (+134, within 325)",
+        "STALE: scenario 4 esbuild: rawSource 779252 -> 773009",
+        "STALE: scenario 4 esbuild: preMinify 370859 -> 370775",
+        "STALE: scenario 4 esbuild: gzip9 68184 -> 68246 (+62, within 341)",
+        "STALE: scenario 4 esbuild: brotliQ11 56083 -> 56164 (+81, within 281)",
+        "STALE: scenario 4 esbuild: brotliQ5 63269 -> 63344 (+75, within 317)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: rawSource 779252 -> 773009",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: gzip9 72395 -> 72558 (+163, within 362)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ11 60601 -> 60780 (+179, within 304)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ5 67846 -> 67986 (+140, within 340)",
+        "STALE: scenario 5 esbuild: rawSource 783840 -> 777597",
+        "STALE: scenario 5 esbuild: preMinify 372855 -> 372771",
+        "STALE: scenario 5 esbuild: gzip9 68277 -> 68336 (+59, within 342)",
+        "STALE: scenario 5 esbuild: brotliQ11 56338 -> 56320 (-18, within 282)",
+        "STALE: scenario 5 esbuild: brotliQ5 63473 -> 63541 (+68, within 318)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: rawSource 783840 -> 777597",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: gzip9 72495 -> 72652 (+157, within 363)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ11 60690 -> 60852 (+162, within 304)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ5 67964 -> 68100 (+136, within 340)"
+      ],
+      "previousSha256": "7285724f65c3bb00f339d0ef2516450290923e9fdb07aa98a171fbd7c05c7148"
+    },
+    {
+      "reason": "Preserve the exact catalog of a materialized extended-language or grandfathered range, including zh-cmn and zh-guoyu.",
+      "date": "2026-11-28",
+      "suite": {
+        "revision": 5,
+        "sha256": "72a0dfb71521e10ab59e210afcd2e21f3ed3c97a156e48f066ddd47725f82def"
+      },
+      "baselineSha256": "ba2bf6fbf80d42930b2d6bed1836187de716f65ded6296895366df577e664c12",
+      "changes": [
+        "GROWTH: scenario 1 root module: rawSource grew 754210 -> 754407",
+        "GROWTH: scenario 1 root module: preMinify grew 364840 -> 364975",
+        "GROWTH: scenario 1 root module: minified grew 187948 -> 188000",
+        "GROWTH: scenario 2 esbuild: rawSource grew 754210 -> 754407",
+        "GROWTH: scenario 2 esbuild: preMinify grew 360152 -> 360287",
+        "GROWTH: scenario 2 esbuild: minified grew 184692 -> 184744",
+        "GROWTH: scenario 3 esbuild: rawSource grew 741698 -> 741895",
+        "GROWTH: scenario 3 esbuild: preMinify grew 358491 -> 358626",
+        "GROWTH: scenario 3 esbuild: minified grew 183335 -> 183387",
+        "GROWTH: scenario 3 no-build core.js: rawSource grew 741698 -> 741895",
+        "GROWTH: scenario 3 no-build core.js: preMinify grew 366210 -> 366345",
+        "GROWTH: scenario 3 no-build core.js: minified grew 187314 -> 187361",
+        "GROWTH: scenario 4 esbuild: rawSource grew 773009 -> 773206",
+        "GROWTH: scenario 4 esbuild: preMinify grew 370775 -> 370910",
+        "GROWTH: scenario 4 esbuild: minified grew 190175 -> 190226",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: rawSource grew 773009 -> 773206",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: preMinify grew 379681 -> 379816",
+        "GROWTH: scenario 4 no-build core.js + data/ordinal.js: minified grew 194954 -> 195001",
+        "GROWTH: scenario 5 esbuild: rawSource grew 777597 -> 777794",
+        "GROWTH: scenario 5 esbuild: preMinify grew 372771 -> 372906",
+        "GROWTH: scenario 5 esbuild: minified grew 192880 -> 192931",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: rawSource grew 777597 -> 777794",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: preMinify grew 381344 -> 381479",
+        "GROWTH: scenario 5 no-build core.js + data/ranges.js: minified grew 197482 -> 197529",
+        "STALE: scenario 1 root module: gzip9 67470 -> 67506 (+36, within 338)",
+        "STALE: scenario 1 root module: brotliQ11 55704 -> 55852 (+148, within 279)",
+        "STALE: scenario 1 root module: brotliQ5 62748 -> 62762 (+14, within 314)",
+        "STALE: scenario 2 esbuild: gzip9 66543 -> 66568 (+25, within 333)",
+        "STALE: scenario 2 esbuild: brotliQ11 55011 -> 54948 (-63, within 276)",
+        "STALE: scenario 2 esbuild: brotliQ5 61878 -> 61891 (+13, within 310)",
+        "STALE: scenario 3 esbuild: gzip9 66421 -> 66448 (+27, within 333)",
+        "STALE: scenario 3 esbuild: brotliQ11 54758 -> 54492 (-266, within 274)",
+        "STALE: scenario 3 esbuild: brotliQ5 61617 -> 61638 (+21, within 309)",
+        "STALE: scenario 3 no-build core.js: gzip9 69451 -> 69470 (+19, within 348)",
+        "STALE: scenario 3 no-build core.js: brotliQ11 58001 -> 57921 (-80, within 291)",
+        "STALE: scenario 3 no-build core.js: brotliQ5 64993 -> 65014 (+21, within 325)",
+        "STALE: scenario 4 esbuild: gzip9 68246 -> 68256 (+10, within 342)",
+        "STALE: scenario 4 esbuild: brotliQ11 56164 -> 56136 (-28, within 281)",
+        "STALE: scenario 4 esbuild: brotliQ5 63344 -> 63353 (+9, within 317)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: gzip9 72558 -> 72571 (+13, within 363)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ11 60780 -> 60690 (-90, within 304)",
+        "STALE: scenario 4 no-build core.js + data/ordinal.js: brotliQ5 67986 -> 68002 (+16, within 340)",
+        "STALE: scenario 5 esbuild: gzip9 68336 -> 68357 (+21, within 342)",
+        "STALE: scenario 5 esbuild: brotliQ11 56320 -> 56366 (+46, within 282)",
+        "STALE: scenario 5 esbuild: brotliQ5 63541 -> 63561 (+20, within 318)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: gzip9 72652 -> 72665 (+13, within 364)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ11 60852 -> 60782 (-70, within 305)",
+        "STALE: scenario 5 no-build core.js + data/ranges.js: brotliQ5 68100 -> 68118 (+18, within 341)"
+      ],
+      "previousSha256": "94e5bb25a94e6498e7b7bb2e98275eb38aa079661140c8872553241d62656c6c"
     }
   ]
 }

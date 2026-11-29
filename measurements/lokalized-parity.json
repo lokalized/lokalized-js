@@ -4,10 +4,10 @@
   "planSection": "8.5",
   "status": "incomplete",
   "fields": {
-    "implementationVersion": "1.0.0",
+    "implementationVersion": "1.1.0",
     "packageName": "lokalized",
-    "packageVersion": "1.0.0",
-    "implementationCommit": "4a4af7aeae38c97551f199a7748a2b4a796bfcc1",
+    "packageVersion": "1.1.0",
+    "implementationCommit": "c92600b69c16bf110b50ffb604fd14419aa979ca",
     "javaReferenceCommit": "63b63e47c982f7a87873c52ac2289cc0392f3329",
     "javaReferenceTreeClean": true,
     "javaReferenceVersion": "3.1.0",
@@ -4616,7 +4616,7 @@
       ]
     },
     "xfailMetadata": [],
-    "sourceDateEpoch": 1791225149
+    "sourceDateEpoch": 1791317302
   },
   "undetermined": [
     {

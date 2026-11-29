@@ -192,14 +192,14 @@ const JAVA_VERIFIED_CHAINS = [
     lookup: "sr-Cyrl-RS", chain: ["sr-Cyrl-RS", "sr-Cyrl", "sr", "en"], fetched: ["sr", "en"],
   },
   {
-    what: "the script filter runs FIRST and the tiebreaker list then orders the survivors",
+    what: "the structural region match precedes a same-script sibling even when the sibling leads the tiebreakers",
     files: ["sr-Cyrl-BA", "sr-Cyrl-RS", "sr-Latn", "en"], fallbackLocale: "en",
     tiebreakerLocalesByLanguageCode: { sr: ["sr-Cyrl-BA", "sr-Cyrl-RS", "sr-Latn"] },
-    lookup: "sr-RS", chain: ["sr-RS", "sr", "sr-Cyrl-BA", "sr-Cyrl-RS", "en"],
-    fetched: ["sr-Cyrl-BA", "sr-Cyrl-RS", "en"],
+    lookup: "sr-RS", chain: ["sr-RS", "sr", "sr-Cyrl-RS", "sr-Cyrl-BA", "en"],
+    fetched: ["sr-Cyrl-RS", "sr-Cyrl-BA", "en"],
   },
   {
-    what: "the control: only the survivors reorder; the Latin locale stays excluded in both arms",
+    what: "the control: reversing the ties still fetches the regional catalog, then its Cyrillic sibling",
     files: ["sr-Cyrl-BA", "sr-Cyrl-RS", "sr-Latn", "en"], fallbackLocale: "en",
     tiebreakerLocalesByLanguageCode: { sr: ["sr-Cyrl-RS", "sr-Cyrl-BA", "sr-Latn"] },
     lookup: "sr-RS", chain: ["sr-RS", "sr", "sr-Cyrl-RS", "sr-Cyrl-BA", "en"],

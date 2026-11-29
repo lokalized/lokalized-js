@@ -5,8 +5,38 @@
      this file. Regenerate with `node tools/divergences.mjs --write`. -->
 
 This package is a port of [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0 and
-matches it on 2168 recorded behaviours. Where it does not, the
-difference is deliberate and listed here.
+matches 2161 frozen behaviours and applies the 3.1.3 parsed-header correction to seven. Every
+declared difference appears below.
+
+## Locale selection before Java 3.1.3
+
+In the following catalog configurations Java 3.1.0 and 3.1.2 can render different messages for a negotiated locale and a direct request. JavaScript 1.1.0 and the Java 3.1.3 correction use the same catalog through either path. The lookup differential checks the Java 3.1.0 reference and the JS selection against the shared parent-order and locale-selection profiles.
+
+| Request | Available catalogs in tiebreaker order | Earlier Java locale match | Earlier Java direct | Earlier Java parsed header | JS 1.1.0 |
+|---|---|---|---|---|---|
+| en-AU | en, eng-001 | en | eng-001 | en | eng-001 |
+| ro-MD-x-test | ro, mo-MD | ro | mo-MD | ro | mo-MD |
+| ro-MD-x-test | ro, ron-MD, mo-MD | ro | ron-MD | ro | ron-MD |
+| prs-GB | fa, fa-AF, fr | fa | fa-AF | fa | fa |
+| en-AU | en-US, en-Latn-AU, fr | en-Latn-AU | en-US | en-Latn-AU | en-Latn-AU |
+| zh-HK | zh-TW, zh-Hant-HK, fr | zh-Hant-HK | zh-TW | zh-Hant-HK | zh-Hant-HK |
+| es-MX | es-ES, es-Latn-MX, fr | es-Latn-MX | es-ES | es-Latn-MX | es-Latn-MX |
+| iw-GB | he, he-GB, fr | he-GB | he-GB | he | he-GB |
+| in-GB | id, id-GB, fr | id-GB | id-GB | id | id-GB |
+| ji-GB | yi, yi-GB, fr | yi-GB | yi-GB | yi | yi-GB |
+| ro-MD | ron-MD, mo-MD, fr | mo-MD | ron-MD | ron-MD | ron-MD |
+| mo-MD | ron-MD, ro-MD, fr | ro-MD | ron-MD | ron-MD | ron-MD |
+| ro | ron, mo, fr | mo | ron | ron | ron |
+
+## Parsed headers in the Java 3.1.0 corpus
+
+Seven frozen observations cover expanded Mandarin and sign-language headers. The same vector oracle measured the following catalog changes on Java 3.1.3. Conformance checks each field against its historical value before applying the measured change.
+
+| Header | Java 3.1.0 | Java 3.1.3 and JS 1.1.0 |
+|---|---|---|
+| zh-cmn | zh | cmn |
+| zh-guoyu | zh | cmn |
+| sgn-NO | nsi | nsl |
 
 ## Features with no counterpart here
 

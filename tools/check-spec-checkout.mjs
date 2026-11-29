@@ -21,7 +21,7 @@
  * bytes, had the weaker check. A second copy would have drifted; this is the `graph-walk.mjs`
  * reasoning applied to a workflow step.
  *
- * Run from `lokalized-js` with the spec checked out as a SIBLING. CI and publishing check out main.
+ * Run from `lokalized-js` with the spec checked out as a SIBLING. CI and publishing pin the same spec commit.
  */
 import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -54,7 +54,7 @@ const missing = REQUIRED.filter((r) => !existsSync(join(spec, r)));
 if (missing.length > 0) {
   for (const r of missing) console.error(`::error::lokalized-spec checked out but ${r} is missing`);
   console.error(`Spec checkout: ${spec}`);
-  console.error("Confirm lokalized-spec/main contains the shared artifacts and update the checkout.");
+  console.error("Check out the spec commit pinned in .github/workflows/ci.yml.");
   process.exit(1);
 }
 
@@ -69,7 +69,7 @@ if (recorded !== live) {
   console.error(`  corpus recorded:    ${recorded}`);
   console.error(`  corpus checked out: ${live}`);
   console.error("");
-  console.error("Update the spec checkout from main, or re-record conformance if this repository");
+  console.error("Use the pinned spec revision, or re-record conformance if this repository");
   console.error("is deliberately adopting a changed corpus.");
   process.exit(1);
 }

@@ -15,6 +15,8 @@
  * that holds the key. Collapsing them is the single most tempting simplification here and it is
  * wrong.
  */
+import { isReadonlyMap } from "../internal/readonly-map.js";
+import { isUint8Array } from "../internal/json-parse.js";
 import { ConfigurationError, configurationError } from "../internal/configuration-error.js";
 import { manifestLocaleTag } from "../internal/manifest-locale.js";
 import { optionsFromLoadedStrings } from "../internal/loaded-input.js";
@@ -51,10 +53,10 @@ import {
   compareTags,
   electFallbackLocale,
   matchFor,
-  normalizedLanguageCode,
+  javaList,
+  validateTiebreakers,
+  snapshotTiebreakers,
   normalizeTag,
-  primaryLanguage,
-  resolveTiebreakers,
 } from "../internal/locale.js";
 import { incompleteLanguageFormReporter } from "../internal/parse-warnings.js";
 import { PLURAL_DATA_RUNTIME, UnsupportedLocaleError, unsupportedLocaleError } from "../internal/plural.js";
@@ -456,11 +458,11 @@ function validateResolver(resolver, where) {
  * both, so a failure record that only understood the object form would silently report NO
  * placeholder names for exactly the callers who were told to prefer a `Map`.
  *
- * @param {Readonly<Record<string, unknown>> | ReadonlyMap<string, unknown> | undefined} placeholders
+ * @param {Placeholders} placeholders
  */
 function placeholderRecord(placeholders) {
   const record = Object.create(null);
-  if (placeholders instanceof Map) for (const [name, value] of placeholders) record[name] = value;
+  if (isReadonlyMap(placeholders)) for (const [name, value] of placeholders) record[name] = value;
   else if (placeholders != null)
     for (const [name, value] of Object.entries(placeholders)) record[name] = value;
   return freeze(record);
@@ -572,7 +574,7 @@ function attemptedLocaleRefusal(attemptedLocales) {
  * @param {readonly string[]} attemptedLocales the FROZEN list handed to the result as well
  * @param {TranslationFailureReason} reason
  * @param {unknown} cause
- * @param {Readonly<Record<string, unknown>> | ReadonlyMap<string, unknown> | undefined} placeholders
+ * @param {Placeholders} placeholders
  * @returns {TranslationFailure}
  */
 function translationFailureFor(key, lookupLocale, localeMatchResult, attemptedLocales, reason, cause,
@@ -1166,7 +1168,7 @@ export function createStrings(options) {
   }
 
   const supported = [...catalogs.keys()];
-  const tiebreakerLocalesByLanguageCode = safeTiebreakers(direct.tiebreakerLocalesByLanguageCode);
+  const tiebreakerLocalesByLanguageCode = snapshotTiebreakers(direct.tiebreakerLocalesByLanguageCode, false);
 
 
   // `DefaultStrings.java:304-314`, and it runs BEFORE the tiebreaker rules below, exactly as Java
@@ -1189,7 +1191,7 @@ export function createStrings(options) {
   // Refused at CONSTRUCTION, before the first lookup can hide the ambiguity behind an arbitrary
   // winner. `DefaultStrings` runs this check (DefaultStrings.java:395-430) and the port did not, so
   // `{ strings: { en, "en-US" } }` with no tiebreakerLocalesByLanguageCode built an instance Java refuses outright.
-  validateTiebreakers(supported, tiebreakerLocalesByLanguageCode);
+  validateTiebreakers(supported, tiebreakerLocalesByLanguageCode, true);
 
   // `DefaultStrings.java:446-470`. THE CALLER'S SPELLING IS NOT A CATALOG NAME, and until this
   // landed the port simply passed the normalized configured tag on to the kernel — whose `matchFor`
@@ -1260,7 +1262,7 @@ export function createStrings(options) {
     : [...manifestConfiguration.supportedLocales];
   const applicableTiebreakers = manifestConfiguration === null
     ? tiebreakerLocalesByLanguageCode
-    : safeTiebreakers(/** @type {any} */ (manifestConfiguration.tiebreakerLocalesByLanguageCode));
+    : snapshotTiebreakers(/** @type {any} */ (manifestConfiguration.tiebreakerLocalesByLanguageCode));
 
   /**
    * Plan 3.4:619-623's lookup-coverage rule, applied to the tag that ACTUALLY STARTS per-key
@@ -1297,12 +1299,6 @@ export function createStrings(options) {
       );
   }
 
-  // Eager, construction-time: what the catalogs actually ask for, and whether the caller supplied
-  // it. Plan section 3.7 is explicit that missing optional data is a construction failure "not a
-  // late lookup surprise", and the difference is observable — a lazy check would let an application
-  // ship, serve a thousand keys, and only fail the first time a user's rank hit an ordinal branch.
-  const pluralDataRuntime = resolvePluralData(options.pluralData, catalogs);
-
   // EAGER COMPILATION, and it is a behaviour rather than an optimisation. Java's `DefaultStrings`
   // constructor compiles every loaded expression — including the ones in branches no lookup will
   // ever reach — so a malformed or over-limit expression fails construction of the whole catalog
@@ -1318,6 +1314,10 @@ export function createStrings(options) {
   for (const [catalogLocale, definitions] of catalogs)
     for (const [rootKey, definition] of definitions)
       compileDefinitionExpressions(definition, compiledExpressions, new Set(), rootKey, catalogLocale);
+
+  // Required data is determined from compiled tokens, so ordinary identifiers containing text
+  // such as `x-ORDINALITY_ONE` never count as ordinal constants. Missing data still fails eagerly.
+  const pluralDataRuntime = resolvePluralData(options.pluralData, catalogs, compiledExpressions);
 
   /**
    * The services `render` cannot import for itself.
@@ -1559,7 +1559,7 @@ export function createStrings(options) {
    * were unaffected; this was the one entry point where the two spellings disagreed.
    *
    * @param {string} key
-   * @param {Readonly<Record<string, unknown>>} [placeholders]
+   * @param {Placeholders} [placeholders]
    * @param {TranslationOptions} [callOptions]
    */
   function getResult(key, placeholders, callOptions) {
@@ -1639,7 +1639,7 @@ export function createStrings(options) {
     // is not harmless: the entry silently disappears, so the template either renders an unresolved
     // placeholder or, worse, resolves from a stale definition, and the caller is told nothing. This
     // port did ignore it until `owed-null-placeholder-name` measured it against Java.
-    if (placeholders instanceof Map && placeholders.has(null))
+    if (isReadonlyMap(placeholders) && /** @type {ReadonlyMap<unknown, unknown>} */ (placeholders).has(null))
       throw new TypeError("Placeholder names must not be null");
 
     // Channel two: the resolution walk.
@@ -1959,7 +1959,7 @@ export function createStrings(options) {
 
   /**
    * @param {string} key
-   * @param {Readonly<Record<string, unknown>>} [placeholders]
+   * @param {Placeholders} [placeholders]
    * @param {TranslationOptions} [callOptions] plan 3.3's full `TranslationOptions`, not a subset.
    *   This declaration used to name only `locale` and `bidiIsolation` while forwarding VERBATIM to
    *   `getResult`, so `localeMatchResult`, `translationFallbackPolicy` and `translationFailureHandler` all worked at runtime and were
@@ -2164,6 +2164,8 @@ const MAXIMUM_PREFERRED_LANGUAGES = 32;
  *
  * Use this for preference lists such as `navigator.languages`. For weighted
  * `Accept-Language` negotiation, use `lokalized/negotiate`.
+ * Tiebreaker orders are optional. Each supplied order must list every supported
+ * locale for that primary language exactly once.
  *
  * @param {{ fallbackLocale: string, supportedLocales: readonly string[],
  *   tiebreakerLocalesByLanguageCode?: Readonly<Record<string, readonly string[]>> | ReadonlyMap<string, readonly string[]> | null }} configuration
@@ -2188,7 +2190,8 @@ export function chooseLocaleForPreferredLanguages(configuration, languages) {
 
   const supported = [...configuration.supportedLocales].map((tag) => normalizeTag(tag));
   const configuredFallbackLocale = normalizeTag(configuration.fallbackLocale);
-  const tiebreakerLocalesByLanguageCode = safeTiebreakers(configuration.tiebreakerLocalesByLanguageCode);
+  const tiebreakerLocalesByLanguageCode = snapshotTiebreakers(configuration.tiebreakerLocalesByLanguageCode);
+  validateTiebreakers(supported, tiebreakerLocalesByLanguageCode);
   const equivalentFallbackLocales = supported
     .filter((tag) => equivalentTags(tag, configuredFallbackLocale))
     .sort(compareTags);
@@ -2463,240 +2466,6 @@ function ordinalitySupportProbe(carrier) {
   return typeof probe === "function" ? /** @type {(locale: string) => readonly string[]} */ (probe) : null;
 }
 
-/**
- * Snapshot the caller's tiebreaker map as a frozen, null-prototype record of frozen arrays.
- *
- * Plan 4.3 names tiebreaker output specifically among the "defensively copied, frozen null-prototype
- * record[s]", and both halves of that earn their place here. It is a SNAPSHOT because construction
- * is documented as snapshotting its inputs: holding the caller's object let `getLocaleConfiguration()`
- * report a list the caller had appended to afterwards, so an instance's own configuration could
- * change under it without any call into the library. It is NULL-PROTOTYPE because the keys are
- * language codes and the values locale tags, and a `constructor` key on an ordinary object would
- * otherwise collide with an inherited property.
- *
- * A `Map` is accepted alongside a record, per plan 3.2's `TiebreakerMap`, and is preferred when the
- * keys come from a generated or untrusted source.
- *
- * @param {Record<string, readonly string[]> | ReadonlyMap<string, readonly string[]> | null | undefined} supplied
- * @returns {Readonly<Record<string, readonly string[]>> | null}
- */
-function safeTiebreakers(supplied) {
-  if (supplied === null || supplied === undefined) return null;
-
-  const entries = supplied instanceof Map ? [...supplied.entries()] : Object.entries(supplied);
-
-  /** @type {Record<string, readonly string[]>} */
-  const safe = Object.create(null);
-  for (const [languageCode, locales] of entries) {
-    // `DefaultStrings.java:2650`, through `normalizedTiebreakerLanguageCode`. A record cannot carry a
-    // null key and a `Map` can, which is precisely why plan 3.1 types this input as a `TiebreakerMap`
-    // rather than a record — so the refusal is live, not defensive. It must be refused HERE, before
-    // the snapshot: a record key is a string, so storing one would silently rename the entry to the
-    // four-character code "null" and then diagnose THAT, which is what this port used to do.
-    if (languageCode === null || languageCode === undefined)
-      throw new TypeError("A tiebreaker language code must not be null");
-
-    // `:335`. A null list is not the same mistake as a list of the wrong shape, and Java keeps the
-    // two apart: null is a caller whose own lookup came back empty, where a string or a number is a
-    // caller who misread the option. Only the null arm gets Java's sentence.
-    if (locales === null || locales === undefined)
-      throw new TypeError(
-        `Null tiebreaker locale list encountered for language code '${languageCode}'`,
-      );
-
-    if (!Array.isArray(locales))
-      throw new TypeError(
-        `createStrings({ tiebreakerLocalesByLanguageCode }) must map a language code to an array of locale tags; ` +
-          `'${languageCode}' maps to something else`,
-      );
-
-    safe[languageCode] = freeze([...locales]);
-  }
-
-  return freeze(safe);
-}
-
-/** Java's `List.toString()`, which every message copied below embeds verbatim. */
-const javaList = (/** @type {readonly string[]} */ tags) => `[${tags.join(", ")}]`;
-
-/**
- * Java's construction-time tiebreaker rules (DefaultStrings.java:395-430), which the port had been
- * missing entirely.
- *
- * A tiebreaker is not a preference. When two loaded catalogs share a language code — `en` and
- * `en-US`, or `mo` and `ro`, which are one language code because CLDR canonicalizes `mo` to `ro` —
- * nothing in the matcher can say which of them a broad `en` request should be served by, so Java
- * makes the caller say and REFUSES THE INSTANCE otherwise. Building anyway is the worse failure of
- * the two: the resolution order then falls out of catalog insertion order, silently, per lookup.
- *
- * Five rules, and the order between them is Java's — which is why they run in two passes:
- *
- *   - two supplied language codes that CANONICALIZE alike are two names for one entry (`:329`);
- *   - a repeated locale within one list is an unrecoverable intent, not a spelling (`:349`);
- *   - a supplied language code with no loaded locale at all is a mistake, not a no-op (`:388`);
- *   - a supplied list must be an exact permutation of that language code's loaded locales, so a
- *     later-added catalog cannot quietly inherit last place (`:394`) — which is also why an EMPTY
- *     list reports the permutation failure rather than the missing-tiebreaker one, MEASURED on the
- *     pinned JDK rather than reasoned about;
- *   - only then, a language code with more than one loaded locale and nothing supplied is refused
- *     (`:426`).
- *
- * The identity case is the reason the last rule is not simply "every language code needs one":
- * where exactly one locale carries a language code, Java synthesizes that one-element list as its
- * own tiebreaker. `resolveTiebreakers` in the locale kernel already derives the same entries when it
- * consults this map, so there is nothing for this function to carry forward — only a case it must
- * not reject.
- *
- * THE CORPUS NOW REACHES ALL FIVE, and it did not when the first three of them were written: the
- * `owed-init` family's eight `construct` rows are the Java-recorded refusals, and two of them were
- * red on their first run. The `:329` and `:349` rules above are the repair — before it, this
- * function had no key-collision check at all (so `{ ro: [...], mo: [...] }` reported the permutation
- * refusal Java never reaches) and built its comparison `Set` straight from the caller's array (so a
- * list naming one locale twice was silently deduplicated and ACCEPTED, where Java refuses).
- *
- * @param {readonly string[]} supported the loaded catalogs' normalized tags, in supplied order
- * @param {Readonly<Record<string, readonly string[]>> | null} tiebreakerLocalesByLanguageCode the frozen snapshot
- */
-function validateTiebreakers(supported, tiebreakerLocalesByLanguageCode) {
-  /** @type {Map<string, string[]>} */
-  const loadedByLanguageCode = new Map();
-
-  for (const tag of supported) {
-    const languageCode = primaryLanguage(tag);
-
-    // Private-use and undetermined tags have no primary-language matching semantics. They can be
-    // selected exactly, but two of them do not create the broad-language ambiguity a tiebreaker
-    // resolves — so `x-a` beside `x-b` is a legal instance, and `LocaleUtils.normalizedLanguage`
-    // returning nothing is how Java says so.
-    if (languageCode.length === 0) continue;
-
-    const loaded = loadedByLanguageCode.get(languageCode);
-
-    if (loaded === undefined) loadedByLanguageCode.set(languageCode, [tag]);
-    else loaded.push(tag);
-  }
-
-  /** @type {Set<string>} */
-  const configuredLanguageCodes = new Set();
-  /** normalized code -> the caller's spelling that claimed it first, for the collision diagnostic. */
-  const suppliedByNormalizedCode = new Map();
-  /** normalized code -> that entry's tags, already normalized, in the caller's order. */
-  const providedByLanguageCode = new Map();
-
-  // TWO LOOPS, AND THE SPLIT IS JAVA'S, NOT STYLE. `DefaultStrings.<init>` validates every supplied
-  // entry IN FULL (`:329` key collision, `:349` duplicate locale) before it looks at any of them
-  // against the loaded catalogs (`:388` unknown code, `:394` permutation). A single fused loop
-  // reports whichever rule the FIRST offending entry trips, so a map that both collides and
-  // mis-permutes answers the permutation refusal where Java answers the collision — measured, and it
-  // is exactly how `{ ro: ["ro"], mo: ["mo"] }` used to be diagnosed here.
-  for (const [suppliedLanguageCode, locales] of Object.entries(tiebreakerLocalesByLanguageCode ?? {})) {
-    // The SAME key normalization `resolveTiebreakers` applies when it reads this map, so a code
-    // that validates here is a code that matching will actually find. `mo` and `ro` are one entry
-    // to both.
-    const languageCode = primaryLanguage(suppliedLanguageCode) || suppliedLanguageCode.toLowerCase();
-
-    // `DefaultStrings.java:329`. Two keys that CANONICALIZE alike are two names for one entry, and a
-    // record cannot hold both: whichever `resolveTiebreakers` reached last would silently win, so
-    // the ORDER a caller wrote their tiebreakerLocalesByLanguageCode in would decide which catalog answers. Java names
-    // both of the caller's own spellings and the code they collapsed to; so does this.
-    const existingSuppliedLanguageCode = suppliedByNormalizedCode.get(languageCode);
-
-    if (existingSuppliedLanguageCode !== undefined)
-      throw new RangeError(
-        `Tiebreaker language codes '${existingSuppliedLanguageCode}' and '${suppliedLanguageCode}' ` +
-          `both normalize to '${languageCode}'`,
-      );
-
-    suppliedByNormalizedCode.set(languageCode, suppliedLanguageCode);
-
-    // Normalized before comparison because Java compares `Locale` instances and not the caller's
-    // spelling: `en-us` and `en-US` are one locale to `Locale.forLanguageTag`, and an instance Java
-    // builds must not be refused here over a lowercase region. A tag `normalizeTag` cannot parse
-    // raises its error; one it parses into a `Locale` that `Locale.Builder` will not take back is
-    // refused just below, at the site and with the sentence Java refuses it with.
-    /** @type {string[]} */
-    const provided = [];
-
-    for (const locale of locales) {
-      // `DefaultStrings.java:343`, and it must precede normalization: `normalizeTag(null)` refuses
-      // too, but with "A locale tag must be a non-empty string" — a sentence that names neither the
-      // tiebreaker list nor its language code, so the caller cannot tell which of their options was
-      // wrong. Skipping the null instead would silently shorten the resolution order for an ambiguous
-      // language code, which is the failure this check exists to prevent.
-      if (locale === null || locale === undefined)
-        throw new TypeError(
-          `Null tiebreaker locale encountered for language code '${suppliedLanguageCode}'`,
-        );
-
-      const validated = normalizeTag(locale);
-
-      // THE THIRD CONSTRUCTION INGRESS CHECK — `LocaleUtils.requireWellFormed(locale, "Tiebreaker
-      // locale")` (`DefaultStrings.java:347`). ORDER IS JAVA'S: after the null-entry refusal at
-      // `:343` and BEFORE the duplicate refusal at `:349`.
-      //
-      // IT IS REACHABLE ON ITS OWN, which is why it is a third check and not a consequence of the
-      // second: measured on the pinned JDK with WELL-FORMED catalogs `{fr, en, en-US}` and
-      // `tiebreakerLocalesByLanguageCode = {en: [en__NY, en]}`, Java answers `Tiebreaker locale
-      // 'en__NY' is not a well-formed IETF BCP 47 locale`. The port answered the unrelated
-      // missing-tiebreaker refusal instead, because an ill-formed tiebreaker simply failed to match
-      // any loaded catalog — a wrong-site refusal naming neither the offending locale nor the real
-      // mistake. The loop head's comment used to say an ill-formed tag "raises `normalizeTag`'s own
-      // error, where Java raises `requireWellFormed`'s"; that was true of a tag `normalizeTag`
-      // REFUSES and silently false of one it accepts, which is this entire class.
-      requireJdkWellFormedLocale(validated, LOCALE_INGRESS_DESCRIPTION.tiebreakerLocale);
-
-      // `DefaultStrings.java:349`. A repeat is not a harmless spelling of the same preference: this
-      // list IS the resolution order for an ambiguous language code, so a caller who wrote one
-      // locale twice has an intent the library cannot recover. Deduplicating silently — which is
-      // what building the `Set` below straight from `locales` did — accepts it and picks one.
-      if (provided.includes(validated))
-        throw new RangeError(
-          `Duplicate tiebreaker locale '${validated}' encountered for language code ` +
-            `'${suppliedLanguageCode}'`,
-        );
-
-      provided.push(validated);
-    }
-
-    providedByLanguageCode.set(languageCode, provided);
-  }
-
-  for (const [languageCode, provided] of providedByLanguageCode) {
-    const loaded = loadedByLanguageCode.get(languageCode);
-
-    if (loaded === undefined)
-      throw new RangeError(`Tiebreaker language code '${languageCode}' has no localized strings locales`);
-
-    configuredLanguageCodes.add(languageCode);
-
-    const providedSet = new Set(provided);
-    const missing = loaded.filter((tag) => !providedSet.has(tag)).sort();
-    const unrelated = [...providedSet].filter((tag) => !loaded.includes(tag)).sort();
-
-    if (missing.length > 0 || unrelated.length > 0)
-      throw new RangeError(
-        `Tiebreaker locales for language code '${languageCode}' must be an exact permutation of ` +
-          `loaded locales ${javaList([...loaded].sort())}; missing: ${javaList(missing)}; ` +
-          `unrelated: ${javaList(unrelated)}`,
-      );
-  }
-
-  for (const [languageCode, loaded] of loadedByLanguageCode) {
-    // Exactly one loaded locale IS its own tiebreaker, in identity order.
-    if (loaded.length === 1 || configuredLanguageCodes.has(languageCode)) continue;
-
-    // Java's message names `tiebreakerLocalesByLanguageCode`, its constructor parameter. Only that
-    // half is reworded to the option a JavaScript caller actually has, on the same rule that keeps
-    // `THROWING_PHONETIC_RESOLVER` from pointing at `Strings.Builder`; the diagnosis the message
-    // carries — which language code, and which locales collided under it — is Java's verbatim.
-    throw new RangeError(
-      `You must specify tiebreaker locales via createStrings({ tiebreakerLocalesByLanguageCode }) to resolve ambiguity ` +
-        `for language code '${languageCode}' because localized strings exist for the following ` +
-        `locale[s]: ${javaList([...loaded].sort())}`,
-    );
-  }
-}
-
 // `compareTags`, `normalizedLanguageCode` and the tiebreaker-map finalizer used to live here as
 // private copies of three helpers the locale kernel already had. They are now imported from
 // `../internal/locale.js`, which is the only honest arrangement: each is ONE function in Java
@@ -2766,7 +2535,7 @@ const EMPTY_TIEBREAKERS = freeze(Object.create(null));
  * @returns {[string, unknown][]}
  */
 function catalogEntries(strings) {
-  if (strings instanceof Map) return [...strings.entries()];
+  if (isReadonlyMap(strings)) return [...strings.entries()];
 
   // `DefaultStrings.java:262`, "The 'localizedStringSupplier' returned null" — kept apart from the
   // absent-option refusal in `createStrings` for the reason recorded there.
@@ -2833,7 +2602,7 @@ function parseCatalogInput(raw, locale, source, session, options, warnings) {
     emit: admit,
   });
 
-  if (typeof raw === "string" || raw instanceof Uint8Array)
+  if (typeof raw === "string" || isUint8Array(raw))
     return parseCatalogSource(raw, { locale, source, session, onRootParsed });
 
   if (isParsedStringsFile(raw)) {
@@ -2976,9 +2745,6 @@ function compileDefinitionExpressions(definition, compiled, visited = new Set(),
  * @property {(startName: string, endName: string, locale: string) => string} [rangeCardinalityNameFor]
  */
 
-/** An `ORDINALITY_*` constant used as an expression operand. */
-const ORDINALITY_CONSTANT = /\bORDINALITY_[A-Z]+\b/;
-
 /**
  * What a set of parsed catalogs actually asks the optional plural modules for.
  *
@@ -2988,9 +2754,10 @@ const ORDINALITY_CONSTANT = /\bORDINALITY_[A-Z]+\b/;
  * construction, and it is the property the plan requires be settled there.
  *
  * @param {Map<string, Map<string, Definition>>} catalogs
+ * @param {Map<object, ReturnType<typeof compileExpression>>} compiledExpressions
  * @returns {{ ordinality: boolean, ranges: boolean }}
  */
-function pluralDataNeededBy(catalogs) {
+function pluralDataNeededBy(catalogs, compiledExpressions) {
   let ordinality = false;
   let ranges = false;
 
@@ -3006,13 +2773,8 @@ function pluralDataNeededBy(catalogs) {
 
     for (const placeholder of definition.placeholders.values()) {
       if (placeholder.kind === "expression") {
-        // An EXPRESSION can ask an ordinal question too — `position == ORDINALITY_TWO` classifies a
-        // number — and that use must be detected here or it becomes exactly the late lookup surprise
-        // the contract forbids. A textual scan is exact for this grammar: the 61 language-form names
-        // are reserved identifiers, so `ORDINALITY_TWO` in an expression cannot be a variable, and
-        // the language has no string literals for it to hide in.
         for (const alternative of placeholder.alternatives)
-          if (ORDINALITY_CONSTANT.test(alternative.expression)) ordinality = true;
+          if (compiledExpressions.get(alternative)?.usesOrdinality) ordinality = true;
 
         continue;
       }
@@ -3022,7 +2784,7 @@ function pluralDataNeededBy(catalogs) {
     }
 
     for (const alternative of definition.alternatives) {
-      if (ORDINALITY_CONSTANT.test(alternative.expression)) ordinality = true;
+      if (compiledExpressions.get(alternative)?.usesOrdinality) ordinality = true;
 
       visit(alternative.definition);
     }
@@ -3063,6 +2825,19 @@ function pluralDataCapabilityOf(carrier, discriminator, subpath) {
         "this version of the module",
     );
 
+  const provenance = tagged["provenance"];
+  if (typeof provenance !== "object" || provenance === null)
+    throw configurationError(`pluralData value for '${subpath}' must carry pinned data provenance`);
+
+  const suppliedProvenance = /** @type {Record<string, unknown>} */ (provenance);
+  const expectedProvenance = decodePinnedDataProvenance();
+  if (suppliedProvenance["cldrVersion"] !== expectedProvenance.cldrVersion
+    || suppliedProvenance["dataFingerprint"] !== expectedProvenance.dataFingerprint)
+    throw configurationError(
+      `pluralData value for '${subpath}' is incompatible with this runtime's pinned CLDR ` +
+        `${expectedProvenance.cldrVersion} data; cldrVersion and dataFingerprint must match`,
+    );
+
   return /** @type {Record<string, unknown>} */ (capability);
 }
 
@@ -3076,10 +2851,11 @@ function pluralDataCapabilityOf(carrier, discriminator, subpath) {
  *
  * @param {{ ordinal?: unknown, ranges?: unknown } | undefined} supplied
  * @param {Map<string, Map<string, Definition>>} catalogs
+ * @param {Map<object, ReturnType<typeof compileExpression>>} compiledExpressions
  * @returns {PluralDataRuntime}
  */
-function resolvePluralData(supplied, catalogs) {
-  const needed = pluralDataNeededBy(catalogs);
+function resolvePluralData(supplied, catalogs, compiledExpressions) {
+  const needed = pluralDataNeededBy(catalogs, compiledExpressions);
   /** @type {PluralDataRuntime} */
   const runtime = {};
 
