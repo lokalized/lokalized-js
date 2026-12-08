@@ -99,12 +99,15 @@ test("package is ESM-only with no CommonJS contract", () => {
   assert.ok(!("main" in pkg), 'legacy "main" must not be present');
 });
 
-test("the library has no required dependencies and ships a compiler with optional esbuild", () => {
-  assert.ok(!pkg.dependencies, "the package must declare no runtime dependencies");
-  assert.deepEqual(Object.keys(pkg.optionalDependencies), ["esbuild"]);
-  assert.match(pkg.optionalDependencies.esbuild, /^\d+\.\d+\.\d+$/);
-  assert.equal(pkg.bin.lokalized, "./compiler/cli.mjs");
-  assert.ok(pkg.files.includes("compiler/"));
+test("only the compiler package installs the CLI and its build dependency", async () => {
+  assert.ok(!pkg.dependencies && !pkg.optionalDependencies && !pkg.peerDependencies);
+  assert.ok(!pkg.bin);
+  const compiler = JSON.parse(await readFile(new URL("packages/compiler/package.json", root), "utf8"));
+  assert.equal(compiler.name, "lokalized-compiler");
+  assert.equal(compiler.version, pkg.version);
+  assert.equal(compiler.bin.lokalized, "./compiler/cli.mjs");
+  assert.match(pkg.devDependencies.esbuild, /^\d+\.\d+\.\d+$/);
+  assert.deepEqual(compiler.dependencies, { esbuild: pkg.devDependencies.esbuild });
 });
 
 /** Recursively collect .js files under a directory. */
@@ -178,7 +181,7 @@ test("legal notices are packed", () => {
   }
 });
 
-test("the package ships only the books example assets and excludes the M2 spike", () => {
+test("the SDK excludes compiler files, examples and the M2 spike", () => {
   // Plan v7's M2 gate calls the generated-placeholder spike "throwaway, non-shipping". `files` is an
   // allowlist, so this holds structurally — but the point of the spike is that it is disposable, and
   // an allowlist is one careless addition away from shipping it.
@@ -206,8 +209,7 @@ test("the package ships only the books example assets and excludes the M2 spike"
   assert.ok(files.length > 50, `npm pack listed ${files.length} file(s); the derivation is broken`);
   assert.deepEqual(files.filter((/** @type {string} */ f) => f.split("/")[0] === "spike"), [],
     "the M2 spike reached the packed artifact");
-  assert.deepEqual(files.filter((/** @type {string} */ file) => file.startsWith("examples/")).sort(),
-    ["examples/precompiled/README.md", "examples/precompiled/index.html", "examples/readme/books/pt-BR.json"]);
+  assert.deepEqual(files.filter((/** @type {string} */ file) => /^(examples|compiler|packages)\//.test(file)), []);
 });
 
 /**

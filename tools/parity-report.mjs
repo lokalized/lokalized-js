@@ -32,8 +32,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const spec = resolve(root, "../lokalized-spec");
-const java = resolve(root, "../lokalized-java");
+const spec = resolve(process.env.LOKALIZED_SPEC_DIR ?? resolve(root, "../lokalized-spec"));
+const java = resolve(process.env.LOKALIZED_JAVA_DIR ?? resolve(root, "../lokalized-java"));
 
 /**
  * **EVERY GIT PROBE HERE IS ALLOWED TO FAIL, SO NONE OF THEM MAY PRINT.** Each is wrapped in a
@@ -132,17 +132,8 @@ const FIELDS = [
 
   { name: "implementationCommit", obligation: 1, value: headOf(root) },
   { name: "javaReferenceCommit", obligation: 1, value: headOf(java),
-    note: "lokalized-java's HEAD, and the parity claim is against 3.1.0 rather than the 3.0.0 tag — " +
-      "the maintainer's decision of 2026-09-20: this package is a port of lokalized-java 3.1.0 once " +
-      "that is released. Between the tag and 3.1.0 the Java sources change BEHAVIOUR, not only " +
-      "packaging: the registry-generated IanaLanguageEquivalents table, and at amendment A30 the " +
-      "LanguageRangeEquivalents setting and the public LocaleMatcher#parseLanguageRanges. The " +
-      "answers recorded in the corpus are that build's — the corpus names it by the digest of its " +
-      "sources, oracle.librarySourcesSha256 — not the tag's, and that is the point of the decision " +
-      "rather than a drift to reconcile. This note once said the opposite (\"zero behavioural Java " +
-      "source differs\"), and its correction then stated a literal diff size that went stale the " +
-      "next time the Java sources moved; it states no size now, so a later Java edit cannot " +
-      "falsify it." },
+    note: "Commit of the Java 3.1.0 reference used to generate the frozen shared corpus. " +
+      "The releaseCompatibility section identifies the Java release used for candidate comparisons." },
   { name: "javaReferenceTreeClean", obligation: 1,
     // MEASURED, not assumed: `javaReferenceCommit` is HEAD, and HEAD is the Java reference only when
     // the library's sources are committed. `git status --porcelain -- src/main` counts staged,
@@ -382,6 +373,11 @@ const report = {
     "Do not edit. A null value is always accompanied by a reason or a blocker.",
   formatVersion: 1,
   planSection: "8.5",
+  releaseCompatibility: {
+    javaVersion: "3.1.3",
+    check: "npm run check:release-pair",
+    correctionsFromReference: { parsedHeaderCases: 7, legacyFallbackCases: 3 },
+  },
   status: FIELDS.some((f) => f.blocker) ? "incomplete" : "complete",
   fields: Object.fromEntries(FIELDS.map((f) => [f.name, f.value])),
   undetermined: FIELDS.filter((f) => f.value === null).map((f) => ({

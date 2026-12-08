@@ -23,7 +23,7 @@ import {
 	likelySubtagFor,
 } from "./locale-cldr.js";
 import { isReadonlyMap } from "./readonly-map.js";
-import { LOCALE_INGRESS_DESCRIPTION, requireJdkWellFormedLocale, javaSplit, jdkLanguageSubtag, jdkLanguageTag, parseJdkTag, renderJdkTag } from "./locale-jdk-tag.js";
+import { LOCALE_INGRESS_DESCRIPTION, requireJdkWellFormedLocale, jdkLocaleWellFormed, javaSplit, jdkLanguageSubtag, jdkLanguageTag, parseJdkTag, renderJdkTag } from "./locale-jdk-tag.js";
 import { decodeIdentityEquivalents, decodeRegionVariantEquivalents } from "../data/iana-identity-equivalents.js";
 
 /**
@@ -1932,7 +1932,7 @@ export function matchForRanges(languageRanges, supported, fallbackLocale, tiebre
 export function candidateChain(lookupTag, supported, fallbackLocale, tiebreakerLocalesByLanguageCode) {
 	const locale = normalizeTag(lookupTag);
 	const sortedSupported = sortedSupportedTags(supported);
-	const supportedSet = new Set(sortedSupported);
+	const supportedByTag = new Map(sortedSupported.map((tag) => [lower(tag), tag]));
 	const resolvedTiebreakers = resolveTiebreakers(tiebreakerLocalesByLanguageCode, sortedSupported);
 
 	/** @type {Set<string>} */
@@ -1964,17 +1964,21 @@ export function candidateChain(lookupTag, supported, fallbackLocale, tiebreakerL
 	const seen = new Set();
 
 	for (const candidate of candidates) {
-		let attempted = candidate;
+		let attempted = supportedByTag.get(lower(candidate));
 
-		if (!supportedSet.has(candidate) && canonicalFallbacks.has(lower(canonicalLanguageTag(candidate)))) {
+		if (attempted === undefined && canonicalFallbacks.has(lower(canonicalLanguageTag(candidate)))) {
 			const equivalentLocales = sortedSupported.filter((locale2) => equivalentTags(locale2, candidate));
 			const preferred =
 				preferredLocaleForRange(candidate, equivalentLocales, fallbackLocale, resolvedTiebreakers);
 			if (preferred !== null) attempted = preferred;
 		}
+		attempted ??= candidate;
 
-		if (seen.has(attempted)) continue;
-		seen.add(attempted);
+		// CLDR/JDK ancestry may synthesize an invalid legacy variant or a second spelling
+		// of the same public language tag. Neither is a separate lookup attempt.
+		const languageTag = lower(attempted);
+		if (seen.has(languageTag) || !jdkLocaleWellFormed(attempted)) continue;
+		seen.add(languageTag);
 		chain.push(attempted);
 	}
 

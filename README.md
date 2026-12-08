@@ -118,7 +118,7 @@ npm install lokalized@1.1.0
 
 The npm entry points use ES modules and include TypeScript declarations. A standalone [classic script](#plain-script-tag) is also included. Installing with npm does not mean your application must run on Node.js.
 
-For a static web app, the optional [compile step](#precompile-catalogs-for-a-smaller-browser-download) runs on your build machine. To try 1.1.0 before publication, run `npm ci` followed by `npm pack` in a 1.1.0 source checkout, then run `npm install --save-dev /path/to/lokalized-1.1.0.tgz` in the app.
+For a static web app, the optional [compile step](#precompile-catalogs-for-a-smaller-browser-download) runs on your build machine. Install the build tools with `npm install --save-dev lokalized-compiler@1.1.0`. This package provides the `lokalized compile` and `lokalized lint` commands. Installing the SDK alone keeps native build tools out of your dependency tree.
 
 ## Browser and Node.js
 
@@ -126,7 +126,7 @@ The translation API works in both environments. Node.js can read local files thr
 
 ### Precompile catalogs for a smaller browser download
 
-Keep writing the same locale-named JSON files. With `lokalized` 1.1.0 installed, compile the `en.json` book-count example above during your app build or when you publish translations.
+Keep writing the same locale-named JSON files. With `lokalized-compiler` installed, compile the `en.json` book-count example above during your app build or when you publish translations.
 
 ```sh
 npx lokalized compile --catalogs examples/readme/intro --out public/i18n
@@ -134,7 +134,7 @@ npx lokalized compile --catalogs examples/readme/intro --out public/i18n
 
 Serve `public/` as your web root. In a browser module next to the generated `i18n/` directory, use `import { loadStrings, supportedLocales } from "./i18n/strings.js"`. For this example, call `const strings = await loadStrings("en")`. Now `strings.get("I read {{bookCount}} books.", { bookCount: 1 })` synchronously returns `"I read 1 book."`.
 
-Build a language picker from the read-only `supportedLocales` list of canonical tags. For example, `iw.json` appears as `he`, and either spelling works with `loadStrings`. To switch languages, await `loadStrings` again and render with the returned instance. If a French catalog covers every key except one, a French session downloads just the English fallback entry for that key alongside the French messages.
+Build a language picker from the read-only `supportedLocales` list of canonical tags. For example, `iw.json` appears as `he`, and either spelling works with `loadStrings`. For automatic selection, import `chooseLocale` from `./i18n/choose-locale.js` and call `await loadStrings(chooseLocale(navigator.languages))`. With English and French catalogs, a preference for `fr-CH` selects `fr`. When no preference matches, the chooser returns the configured fallback. To switch languages, await `loadStrings` again and render with the returned instance. If a French catalog covers every key except one, a French session downloads just the English fallback entry for that key alongside the French messages.
 
 With several locales, pass `--fallback en` to choose the default. For two catalogs of the same language, specify their fallback preference with a repeatable option such as `--tiebreaker fr,fr-CA`. The compiler validates catalog structure and expressions and reports errors against the source JSON. If a large app exceeds the default loading budgets, adjust individual limits, for example `--limit maximumTranslationNodes=120000`.
 
@@ -157,7 +157,7 @@ npx lokalized lint --catalogs examples/readme/intro --reference en
 
 Import `loadStrings` from `./i18n/books/strings.js` for that page. The compiler reports cold JavaScript bytes and requests for each locale. In TypeScript, `const strings: TypedStrings = await loadStrings("en")` checks literal keys and caller inputs when you import `type TypedStrings` from the same module. The typed handle requires inputs that any supported translation always needs, so the same call can be used after a language switch. A plain `await loadStrings("en")` also accepts dynamic keys. [Bundle selectors, source linting, and generated types](Documentation/JAVASCRIPT-GUIDE.md#named-browser-bundles)
 
-To try it in an installed project, run `npx lokalized compile --example books --out public/books` and serve that directory over HTTP. The [standalone example](examples/precompiled/README.md) downloads **10,392 Brotli bytes of JavaScript**, including the Brazilian Portuguese catalog, to render zero, one, and three books.
+To try it in an installed project, run `npx lokalized compile --example books --out public/books` and serve that directory over HTTP. The [standalone example](https://github.com/lokalized/lokalized-js/tree/v1.1.0/examples/precompiled) downloads **10,392 Brotli bytes of JavaScript**, including the Brazilian Portuguese catalog, to render zero, one, and three books.
 
 ## Direct Download
 

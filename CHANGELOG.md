@@ -1,8 +1,7 @@
 # Changelog
 
-All notable changes to lokalized are recorded here. This package is a JavaScript port of
-[lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0; where the two differ on purpose,
-[DIVERGENCES.md](DIVERGENCES.md) lists it.
+All notable changes to lokalized are recorded here. The conformance suite retains the [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0 baseline.
+[DIVERGENCES.md](DIVERGENCES.md) records historical differences and subsequent corrections.
 
 ## 1.1.0 - 2026-11-28
 
@@ -11,10 +10,12 @@ Stamp validation compares the producer's package version with the local runtime 
 
 ### Added
 
+- Select a compiled browser locale with `chooseLocale(navigator.languages)` from the optional generated `choose-locale.js` module. It honors preference order, can match a parent such as `fr` for `fr-CH`, and returns the configured fallback when none match.
 - Compile named browser bundles from exact message keys or prefixes with `--bundles`. Each bundle has its own entry, fallback translations and per-locale cold transfer report. A locale supplied entirely by fallback skips its empty catalog download.
 - Run `lokalized lint` directly on source catalogs to compare caller inputs, check required locale coverage, and report language-form warnings as text or JSON. An interrupted scan retains earlier warnings and reports `scanComplete: false`.
 - Generate catalog-specific `MessageKey`, `MessageInputs`, `SupportedLocale` and `TypedStrings` declarations alongside each browser entry. They track inputs through nested fragments, include readable-key fallback inputs and cover the requirements of every supported language.
   Ordered alternatives and short-circuit conditions contribute the caller inputs read on each path.
+- Install `lokalized-compiler@1.1.0` as a development dependency for the compile and lint commands. The SDK ships without esbuild.
 - Compile locale JSON files for the browser with `lokalized compile --catalogs DIR --out DIR`.
   The generated ES module loads the selected locale and its fallback catalogs and provides
   synchronous `strings.get(key, values)` lookups with pinned plural rules.
@@ -33,8 +34,15 @@ Stamp validation compares the producer's package version with the local runtime 
 - Check deployed or tracked compiler output with `lokalized compile --check` and the same
   build arguments. CI reports missing and stale files without rewriting the output directory.
 
+### Migration
+
+- SDK construction and locale choosers now reject region-specific tiebreaker keys and incomplete orders.
+  For example, with `en-US` and `en-GB` loaded, use `{ en: ["en-US", "en-GB"] }`.
+  Pass `strings.getLocaleConfiguration()` to a browser chooser to reuse the validated order.
+
 ### Fixed
 
+- Preserve translated and returned-key results when a locale fallback walk encounters legacy locale variants.
 - Preserve ordinal comparisons with caller-supplied values in compiled messages,
   including messages supplied by a fallback locale.
 - Produce identical compiler output in workspace checkouts and installed npm packages.
@@ -52,8 +60,6 @@ Stamp validation compares the producer's package version with the local runtime 
   Reject duplicate canonical tiebreaker language keys in manifests before computing their fingerprint.
 - Accept map placeholders in the TypeScript declarations for `get`, `t`, and `getResult`.
   Catalog bytes created in another realm work in the SDK and with a custom Node file reader.
-- Validate explicitly supplied tiebreaker orders consistently in SDK construction, standalone
-  locale matching, and the browser language chooser.
 - Preserve streamed catalog bytes when a file reader reuses its buffer. Each manifest
   load validates one snapshot, honors custom file limits through result construction,
   and records the same normalized lookup locale in Node and Fetch.

@@ -41,7 +41,6 @@ import { interpolateFailureKey, render } from "../internal/interpolate.js";
 import { canonicalLanguageTag, equivalentTags } from "../internal/locale-cldr.js";
 import {
   javaSplit,
-  jdkLocaleWellFormed,
   LOCALE_INGRESS_DESCRIPTION,
   requireJdkWellFormedLocale,
 } from "../internal/locale-jdk-tag.js";
@@ -466,93 +465,6 @@ function placeholderRecord(placeholders) {
   else if (placeholders != null)
     for (const [name, value] of Object.entries(placeholders)) record[name] = value;
   return freeze(record);
-}
-
-/**
- * Java's `TranslationResult` CONSTRUCTOR validation of the accumulated attempted locales
- * (`TranslationResult.java:114-126`), returned as a refusal rather than thrown.
- *
- * TWO REFUSALS, IN THIS ORDER, PER ELEMENT — and the order is observable, not cosmetic. Java runs
- * `LocaleUtils.requireWellFormed` on each attempted locale and only then adds its lowercased
- * `toLanguageTag()` to a `LinkedHashSet`, so an element that is BOTH ill-formed and a case-
- * insensitive duplicate of an earlier one reports ill-formedness. The `ja-JP-x-lvariant-JP` chain is
- * exactly that element: `ja-JP-u-ca-japanese-x-lvariant-jp` collides with candidate 0 and is
- * unspellable as a `Locale`, and Java names the well-formedness failure.
- *
- * WHERE THIS IS CALLED IS THE WHOLE BEHAVIOUR. Java validates the list a RESULT is built from, never
- * the chain, so the refusal bites only on the prefix the walk actually reached: with catalogs
- * {en, fr} the same `en-US-x-lvariant-POSIX` request serves at `en` and never sees the colliding
- * fourth candidate. A port that validated `candidateChain`'s output up front would refuse where Java
- * answers, which is a NEW divergence in the opposite direction — `lvariant.early-serve.*` are the
- * four corpus rows that catch it.
- *
- * RETURNED, NOT THROWN, because the two call sites dispose of it the two different ways Java's own
- * code layout does. On the success path the construction sits INSIDE the `try` that wraps
- * `getInternal`, so the exception becomes that candidate's `RESOLUTION_FAILURE` cause and the walk
- * carries on; the port's `try` deliberately covers the render and nothing else (see the comment
- * there), so routing the refusal by hand is what keeps both properties. On the failure path the
- * construction is outside every `try` and the exception escapes to the caller — which is why a
- * refusing lookup reports its failure to `translationFailureHandler` AND then throws, and why the escaping error is
- * a SECOND object rather than the retained cause.
- *
- * `TypeError` on both, for want of a plan sentence: plan 2.2 scopes malformed-input refusal to the
- * caller's own direct locale, and these locales are SYNTHESIZED by the chain. Java raises
- * `IllegalArgumentException`, whose declared JS counterpart in this port is `TypeError`/`RangeError`
- * (`tools/conformance.mjs`'s `ERROR_NAME`), and a wrong-kind value is a `TypeError` rather than a
- * `RangeError`.
- *
- * `TypeError` IS NOW THE SATISFYING VALUE, AND THIS PARAGRAPH USED TO SAY NO VALUE WAS. It read:
- * "`ERROR_NAME` (the `thrown` channel) permits `TypeError | RangeError`, `CAUSE_NAME` (the
- * `failures[].causeType` channel) demands exactly `Error` … NO VALUE OF THIS CONSTRUCTOR MAKES THE
- * ROW GREEN", over a measurement reporting 1,957 passed / 1 FAILED. That was a true statement about
- * a runner that could not tell WHICH `IllegalArgumentException` it was naming, and it is stale now
- * that the runner can: `causeNamesFor` recognizes that the failure's cause and the escaping throw
- * come from the SAME construction site — same class, same message, and the corpus's new
- * `thrown.identicalToRetainedCause` says they are nevertheless two objects — and lets `ERROR_NAME`
- * name both. The two tables no longer disagree about this site.
- *
- * RE-MEASURED HERE, by swapping only the two constructors below and reading `$?` from a redirected
- * `npm run conformance`:
- *
- *   raising `TypeError`  ->  1,960 passed / 0 FAILED / 221 unsupported, exit 0
- *   raising `Error`      ->  1,957 passed / 3 FAILED, and all three `lvariant.exhausting-walk.*`
- *                            rows fail on BOTH `.thrown.name` and `.failures[0].causeType`,
- *                            each wanting `TypeError or RangeError` and getting `Error`
- *
- * So this constructor is load-bearing and gated, in both directions, on all three rows — not a
- * choice made to satisfy an inconsistency. `TypeError` rather than `RangeError` for the reason the
- * paragraph above gives: a wrong-kind value.
- *
- * The ill-formed message names the port's own normalized TAG where Java's names a `Locale#toString`
- * (`ja_JP_jp_#u-ca-japanese`). That representation does not exist in this port and inventing it for
- * one diagnostic would be worse than diverging; the two Java spellings are pinned EXACTLY against
- * these two JS strings in `conformance.mjs`'s `DECLARED_MESSAGE_DIVERGENCES`, which fails the run
- * STALE if the port ever starts reproducing Java verbatim. The duplicate message already does
- * reproduce Java verbatim, because `toLanguageTag()` is what this port speaks, and it carries no
- * entry.
- *
- * @param {readonly string[]} attemptedLocales
- * @returns {TypeError | null} the refusal Java's constructor would raise, or null
- */
-function attemptedLocaleRefusal(attemptedLocales) {
-  /** @type {Set<string>} */
-  const languageTags = new Set();
-
-  for (const attemptedLocale of attemptedLocales) {
-    if (!jdkLocaleWellFormed(attemptedLocale))
-      return new TypeError(`Attempted locale '${attemptedLocale}' is not a well-formed IETF BCP 47 locale`);
-
-    const normalizedLanguageTag = attemptedLocale.toLowerCase();
-
-    if (languageTags.has(normalizedLanguageTag))
-      return new TypeError(
-        `Attempted locales must not contain duplicate language tag '${attemptedLocale}'`,
-      );
-
-    languageTags.add(normalizedLanguageTag);
-  }
-
-  return null;
 }
 
 /**
@@ -1484,13 +1396,7 @@ export function createStrings(options) {
       // `TranslationOptions.java:73` (the constructor) and `:310` (the builder setter), which are
       // one site to a JS caller because an options OBJECT has no separate builder.
       //
-      // BEFORE THE WALK, and that is the observable half. Java refuses here, so `calls=[]`: no
-      // candidate is attempted, the `translationFallbackPolicy` is never consulted and `translationFailureHandler` never
-      // fires. Measured on the pinned JDK with catalogs {fr} and both callbacks installed,
-      // `en-x-lvariant-NY` gave Java `calls=[]` and this port
-      // `[policy:en-x-lvariant-NY, policy:en-x-lvariant, policy:en, policy:en-x-lvariant-ny,
-      // translationFailureHandler:en-x-lvariant-NY]` — a whole walk Java never starts. `attemptedLocaleRefusal`
-      // eventually refused the same input, so the OUTCOME agreed and the TRACE did not.
+      // Validate the request before walking candidates or invoking fallback callbacks.
       const lookupLocale = requireJdkWellFormedLocale(
         normalizeTag(perCallLocale), LOCALE_INGRESS_DESCRIPTION.perCallLocale);
       // THE CALLER'S OWN SPELLING GOES TO THE MATCHER, not `lookupLocale`. `DefaultStrings:2439`
@@ -1750,20 +1656,6 @@ export function createStrings(options) {
         }
       }
 
-      // `TranslationResult`'s constructor runs INSIDE the `try` at `DefaultStrings.java:713-726`, so
-      // an attempted-locale refusal is caught as THIS candidate's `RESOLUTION_FAILURE` and the walk
-      // continues exactly as it would after a throwing render — same reason, same first-cause
-      // retention, same policy consultation. The port's own `try` covers the render alone, on
-      // purpose (see above), so the refusal is routed by hand rather than by widening that scope.
-      const attemptedRefusal = translation === null ? null : attemptedLocaleRefusal(attempted);
-
-      if (attemptedRefusal !== null) {
-        translation = null;
-        attemptFailureReason = "resolution-failure";
-        attemptCause = attemptedRefusal;
-        if (firstFailureCause === null) firstFailureCause = attemptedRefusal;
-      }
-
       if (translation !== null) {
         // ONE frozen list again, shared by the result and the event, on the same rule the failure
         // path states below for the failure and its result.
@@ -1932,16 +1824,6 @@ export function createStrings(options) {
    * @param {string} translation
    */
   function failureResult(translationFailure, status, translation) {
-    // The SECOND run of `TranslationResult`'s constructor validation, and the one that escapes.
-    // `DefaultStrings.java:754/759` build the handler's result OUTSIDE every `try`, so a refusal the
-    // walk already reported to `translationFailureHandler` as a `RESOLUTION_FAILURE` cause now reaches the caller —
-    // and reaches it as a NEW error, because Java re-enters the constructor rather than rethrowing
-    // what it caught. `THROW_EXCEPTION` is deliberately not covered: `throwExceptionFor`
-    // (`DefaultStrings.java:3196-3213`) builds no result, so it rethrows the retained cause by
-    // identity, which `throwForFailure` already does.
-    const refusal = attemptedLocaleRefusal(translationFailure.attemptedLocales);
-    if (refusal !== null) throw refusal;
-
     return freeze({
       key: translationFailure.key,
       translation,
@@ -2929,37 +2811,11 @@ function resolvePluralData(supplied, catalogs, compiledExpressions) {
  * Java's two `instanceof` guards (`RuntimeException`, `Error`) have no JS counterpart and need
  * none: every JS value is throwable, so the checked-exception fallthrough they guard cannot arise.
  *
- * THE THIRD ATTEMPTED-LOCALE VALIDATION SITE, and this docblock USED TO DENY IT EXISTED. It said
- * `failureResult`'s sibling check was "deliberately not covered [here]: `throwExceptionFor` builds
- * no result, so it rethrows the retained cause by identity". The first half is true and the
- * conclusion does not follow — when there is NO cause to rethrow, `throwExceptionFor` constructs a
- * `MissingTranslationException`, and THAT constructor
- * (`MissingTranslationException.java:130-166`) runs the same `requireWellFormed` +
- * duplicate-language-tag loop as `TranslationResult`'s. MEASURED on the pinned Corretto 21 against
- * `lokalized-3.0.0.jar`, catalogs {fr, nb, nn}, fallback fr, a handler answering `THROW_EXCEPTION`,
- * and a key NO catalog holds:
- *
- *   `en-US-x-lvariant-POSIX` -> java IllegalArgumentException `Attempted locales must not contain
- *                                   duplicate language tag 'en-US-posix'`
- *                              js   MissingTranslationError   `No match for 'Absent' was found …`
- *
- * It was invisible to `npm run conformance` (no corpus row pairs a throwing handler with an
- * unanswerable key and an lvariant chain) and to every layer differential, and it needed all three
- * of `tools/lookup-diff/`'s axes at once — a throwing handler, an exhausting catalog set, and a key
- * present in no catalog. Reaching a branch is not discriminating it.
- *
- * ORDER IS LOAD-BEARING and copied from `:3200-3208`: the retained cause is rethrown FIRST, by
- * identity, and the validation runs only on the cause-less arm. A port that validated first would
- * replace the 25 corpus rows' rethrown-by-identity causes with a refusal.
- *
  * @param {TranslationFailure} translationFailure
  * @returns {never}
  */
 function throwForFailure(translationFailure) {
   if (translationFailure.cause !== null) throw translationFailure.cause;
-
-  const refusal = attemptedLocaleRefusal(translationFailure.attemptedLocales);
-  if (refusal !== null) throw refusal;
 
   throw MissingTranslationError.raise(
     MISSING_TRANSLATION_TOKEN,

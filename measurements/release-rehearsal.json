@@ -30,8 +30,8 @@
         "specifier": "lokalized",
         "file": "dist/browser/lokalized.js",
         "files": 1,
-        "rawBytes": 188000,
-        "brotliBytes": 55852,
+        "rawBytes": 187569,
+        "brotliBytes": 55697,
         "exports": 70,
         "loadedInBrowser": true
       },
@@ -39,8 +39,8 @@
         "specifier": "lokalized/core",
         "file": "dist/browser/core.js",
         "files": 8,
-        "rawBytes": 187361,
-        "brotliBytes": 55659,
+        "rawBytes": 186927,
+        "brotliBytes": 55567,
         "exports": 21,
         "loadedInBrowser": true
       },
@@ -48,8 +48,8 @@
         "specifier": "lokalized/parse",
         "file": "dist/browser/parse.js",
         "files": 5,
-        "rawBytes": 163038,
-        "brotliBytes": 49768,
+        "rawBytes": 163091,
+        "brotliBytes": 49759,
         "exports": 5,
         "loadedInBrowser": true
       },
@@ -57,8 +57,8 @@
         "specifier": "lokalized/load",
         "file": "dist/browser/load.js",
         "files": 8,
-        "rawBytes": 183830,
-        "brotliBytes": 55222,
+        "rawBytes": 183883,
+        "brotliBytes": 55294,
         "exports": 10,
         "loadedInBrowser": true
       },
@@ -75,8 +75,8 @@
         "specifier": "lokalized/negotiate",
         "file": "dist/browser/negotiate.js",
         "files": 4,
-        "rawBytes": 95005,
-        "brotliBytes": 32911,
+        "rawBytes": 95058,
+        "brotliBytes": 33018,
         "exports": 6,
         "loadedInBrowser": true
       },
@@ -84,8 +84,8 @@
         "specifier": "lokalized/data/ordinal",
         "file": "dist/browser/data/ordinal.js",
         "files": 9,
-        "rawBytes": 194070,
-        "brotliBytes": 57251,
+        "rawBytes": 193636,
+        "brotliBytes": 57214,
         "exports": 5,
         "loadedInBrowser": true
       },
@@ -93,37 +93,37 @@
         "specifier": "lokalized/data/ranges",
         "file": "dist/browser/data/ranges.js",
         "files": 9,
-        "rawBytes": 196598,
-        "brotliBytes": 57366,
+        "rawBytes": 196164,
+        "brotliBytes": 57259,
         "exports": 2,
         "loadedInBrowser": true
       }
     ],
-    "sizesRecordedFor": "Chrome 158 loaded the frozen 1.1.0 tarball. Reusing the lenient interpolation scanner changed compressed split-module sizes. Browser captures also verified both Misemaster locales and fallback-only and empty catalog transfers.",
+    "sizesRecordedFor": "Java 3.1.3 fallback traversal stops synthesizing invalid locale candidates. Chrome verified the 1.1.0 SDK tarball and the SDK and compiler installed independently.",
     "capturedAgainst": {
       "files": {
         "dist/browser/chunks/chunk-2L2PAYFI.js": "faee6c83c9cd2645901467fc224edac0f8d0664d440d15d256036eb16c675285",
-        "dist/browser/chunks/chunk-4MMZC7AG.js": "1c52059be8ff92a0097816720d06f1cdca4ce9333bdc9f8b7d5c647f138b559c",
+        "dist/browser/chunks/chunk-AAGMEW6F.js": "c649bf001416432bfe01f542c28c9e7f103d2b5762cf18b7a8e6ddf698990029",
         "dist/browser/chunks/chunk-C3PHRGMP.js": "f6a3fc6a1b341fdf6000abf84ab0da71b440bbf6bc372d6f3c9a6eb1985fc2b1",
-        "dist/browser/chunks/chunk-GJR7TJPK.js": "82a9a905b3bcd892ef3833e7624e0266eb2d507986bea272fbcf42f6abd7d7cb",
-        "dist/browser/chunks/chunk-GNKAEKXY.js": "d583bc5934d3fd648dcd35818d8c4c3fab8d0600b2f1822cbe71d278340007c8",
         "dist/browser/chunks/chunk-HYRKH33S.js": "c521d3d0c00072aade76be44d315d99869fe8da5fc2084cf79a8a0f18ca3d1ab",
-        "dist/browser/chunks/chunk-KU4RY3UD.js": "2dc8774fd2cb280177addf6dded49cf280935d305d729275ab39326867fa3259",
+        "dist/browser/chunks/chunk-JIHKAP6X.js": "cce0e472f8ba6c82f28704851881db7a316b78c37aa92c6488f59784176df3fc",
+        "dist/browser/chunks/chunk-NJY5ZTPG.js": "f4a0342edcb58da662f824fb71e362833cdb3f67ed6d51c2040ba3438e5f5844",
+        "dist/browser/chunks/chunk-NMXCAVWX.js": "6d991760644e59cbcc6db5edc36456b8b5f81182e3e1339ad215fd69269c60cb",
+        "dist/browser/chunks/chunk-PJ46ZSWT.js": "aee9f70849bc5a62fdb4dce4b028621ab7ad543b44dfb1299deb48e27e5f3c2c",
         "dist/browser/chunks/chunk-QU3LBEYR.js": "7b795ba5ae65818645e708f3022ebfd44c26a90da7cbe3553430fac72b25b194",
-        "dist/browser/chunks/chunk-WRZD62EM.js": "0e37cbfb1ad11523e4b9be561da20bce110daa7edfd6335b040486d8ae61f784",
-        "dist/browser/core.js": "ef47b033c6cdf635e1dbb6ba4d5843e4d2b18faecaf54439ed5fc759b0fc4553",
-        "dist/browser/data/ordinal.js": "3c1b20497c4c85a1d7dcd10ec23f1ee4afb301b3a308b0d1a3f58c34d8a0aeb7",
-        "dist/browser/data/ranges.js": "d324d6fa7edf61138d2392bf0153813730562b2a33adb8ac5596c59030d66c2d",
-        "dist/browser/load.js": "588332945bb5d6d06c51bf7414362ef0897d85e6699b198b29c753b265e7daa7",
-        "dist/browser/lokalized.global.js": "e1fb76d1b678e1751b387d2cbe50ba9db8b173a76c02a4933d84b527e9037075",
-        "dist/browser/lokalized.js": "2e982c3e378229d3ff0694e5615eb2ec09a92c37e3329807b30de19cad213821",
-        "dist/browser/negotiate.js": "e766ceb0b5f3ce2710db41f6a3d1a6bf5371f3bc769a7c23ee4dcb4610292286",
-        "dist/browser/parse.js": "fc4571e20cb4d6b2fd1b86bcc85432200d6c8bf0f856768e6a00875273da8656",
+        "dist/browser/core.js": "9d41144073cc9f0549b00f52ce3a63afbb98def9e1f4df24142a9251000205c4",
+        "dist/browser/data/ordinal.js": "d1a0ce44b5f169db9bf4b300c5d6475559affccf47c588759e21a21794b4f716",
+        "dist/browser/data/ranges.js": "b18719b16c4dbb81b7f7d1858bc60f88508f46aa68fbb5f261caa4d5298d11a1",
+        "dist/browser/load.js": "75ad24a56b4226146c3aa597165a98e94aa3e78d168411bfa5d45e66b7b13495",
+        "dist/browser/lokalized.global.js": "473094214eb10de0cb61876777a4b24dba36aa12f679145b1e038c69890b836d",
+        "dist/browser/lokalized.js": "c0638d19890851f6013a9bb5b73c6bf210af374ac42d9adc681e587d48d5cd10",
+        "dist/browser/negotiate.js": "954e6dfa6ac480528e578c264c77390fe7b74d8d22d114e76c44e279bd85aee4",
+        "dist/browser/parse.js": "c003f19d71e71ca28fc9effc0b98302d93068510ccf36b3beccafe446f89b701",
         "dist/browser/ssr.js": "fc50ef5e8729e995f0060fa9634c7323eff95cee43d0e3a24d3994a144639950"
       },
-      "stampedFor": "Chrome 158 served the 1.1.0 candidate with ordered-alternative typing fixes. The installed compiler rejected missing caller inputs in NodeNext and bundler consumers, the captured browser module hashes matched, and the named transfers rendered correctly."
+      "stampedFor": "Java 3.1.3 fallback traversal stops synthesizing invalid locale candidates. Chrome verified the 1.1.0 SDK tarball and the SDK and compiler installed independently."
     },
-    "tarballSha256": "ccfc106bf7236fd921f688ec03eb8935925b7ab2afe0eb7ea051557cd0e6e103",
+    "tarballSha256": "c380a273a6ab0d361201eda4ad08d6bee875a5f6f9b8935070278ff6896b5ea0",
     "singular": "1 item",
     "previousCaptures": [
       {
@@ -703,8 +703,61 @@
           "lokalized/data/ordinal": 5,
           "lokalized/data/ranges": 2
         }
+      },
+      {
+        "engine": "Google Chrome 158.0.8127.38 (headless, macOS)",
+        "capturedFrom": "Packed lokalized@1.1.0 on Node 24.15.0 and installed the tarball into a clean ESM project. A fresh Chrome profile loaded the root, seven optional entries and the classic script from localhost with caching disabled.",
+        "isSecureContext": true,
+        "cryptoSubtle": "object",
+        "rendered": "Bonjour, Ada",
+        "plural": "2 items",
+        "rootRequests": 1,
+        "totalRequests": 18,
+        "notFound": 0,
+        "classicScript": {
+          "file": "dist/browser/lokalized.global.js",
+          "definesGlobal": true,
+          "rendered": "Bonjour"
+        },
+        "sizesRecordedFor": "Chrome 158 loaded the frozen 1.1.0 tarball. Reusing the lenient interpolation scanner changed compressed split-module sizes. Browser captures also verified both Misemaster locales and fallback-only and empty catalog transfers.",
+        "capturedAgainst": {
+          "files": {
+            "dist/browser/chunks/chunk-2L2PAYFI.js": "faee6c83c9cd2645901467fc224edac0f8d0664d440d15d256036eb16c675285",
+            "dist/browser/chunks/chunk-4MMZC7AG.js": "1c52059be8ff92a0097816720d06f1cdca4ce9333bdc9f8b7d5c647f138b559c",
+            "dist/browser/chunks/chunk-C3PHRGMP.js": "f6a3fc6a1b341fdf6000abf84ab0da71b440bbf6bc372d6f3c9a6eb1985fc2b1",
+            "dist/browser/chunks/chunk-GJR7TJPK.js": "82a9a905b3bcd892ef3833e7624e0266eb2d507986bea272fbcf42f6abd7d7cb",
+            "dist/browser/chunks/chunk-GNKAEKXY.js": "d583bc5934d3fd648dcd35818d8c4c3fab8d0600b2f1822cbe71d278340007c8",
+            "dist/browser/chunks/chunk-HYRKH33S.js": "c521d3d0c00072aade76be44d315d99869fe8da5fc2084cf79a8a0f18ca3d1ab",
+            "dist/browser/chunks/chunk-KU4RY3UD.js": "2dc8774fd2cb280177addf6dded49cf280935d305d729275ab39326867fa3259",
+            "dist/browser/chunks/chunk-QU3LBEYR.js": "7b795ba5ae65818645e708f3022ebfd44c26a90da7cbe3553430fac72b25b194",
+            "dist/browser/chunks/chunk-WRZD62EM.js": "0e37cbfb1ad11523e4b9be561da20bce110daa7edfd6335b040486d8ae61f784",
+            "dist/browser/core.js": "ef47b033c6cdf635e1dbb6ba4d5843e4d2b18faecaf54439ed5fc759b0fc4553",
+            "dist/browser/data/ordinal.js": "3c1b20497c4c85a1d7dcd10ec23f1ee4afb301b3a308b0d1a3f58c34d8a0aeb7",
+            "dist/browser/data/ranges.js": "d324d6fa7edf61138d2392bf0153813730562b2a33adb8ac5596c59030d66c2d",
+            "dist/browser/load.js": "588332945bb5d6d06c51bf7414362ef0897d85e6699b198b29c753b265e7daa7",
+            "dist/browser/lokalized.global.js": "e1fb76d1b678e1751b387d2cbe50ba9db8b173a76c02a4933d84b527e9037075",
+            "dist/browser/lokalized.js": "2e982c3e378229d3ff0694e5615eb2ec09a92c37e3329807b30de19cad213821",
+            "dist/browser/negotiate.js": "e766ceb0b5f3ce2710db41f6a3d1a6bf5371f3bc769a7c23ee4dcb4610292286",
+            "dist/browser/parse.js": "fc4571e20cb4d6b2fd1b86bcc85432200d6c8bf0f856768e6a00875273da8656",
+            "dist/browser/ssr.js": "fc50ef5e8729e995f0060fa9634c7323eff95cee43d0e3a24d3994a144639950"
+          },
+          "stampedFor": "Chrome 158 served the 1.1.0 candidate with ordered-alternative typing fixes. The installed compiler rejected missing caller inputs in NodeNext and bundler consumers, the captured browser module hashes matched, and the named transfers rendered correctly."
+        },
+        "tarballSha256": "ccfc106bf7236fd921f688ec03eb8935925b7ab2afe0eb7ea051557cd0e6e103",
+        "singular": "1 item",
+        "capturedAt": "2026-11-28T21:11:25.062Z",
+        "exportsBySpecifier": {
+          "lokalized": 70,
+          "lokalized/core": 21,
+          "lokalized/parse": 5,
+          "lokalized/load": 10,
+          "lokalized/ssr": 2,
+          "lokalized/negotiate": 6,
+          "lokalized/data/ordinal": 5,
+          "lokalized/data/ranges": 2
+        }
       }
     ],
-    "capturedAt": "2026-11-28T21:11:25.062Z"
+    "capturedAt": "2026-11-29T19:26:26.479Z"
   }
 }

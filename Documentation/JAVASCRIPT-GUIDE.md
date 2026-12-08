@@ -17,7 +17,7 @@ npm install lokalized@1.1.0
 The installation and CDN examples pin `1.1.0` so they identify the same package release.
 Use an explicit version in CDN URLs when deploying browser applications.
 
-Requires Node 20+ or a modern browser. The ESM library has zero runtime dependencies. npm installs esbuild as an optional build-time dependency for the catalog compiler.
+Requires Node 20+ or a modern browser. The ESM library has zero runtime dependencies. The separate `lokalized-compiler` package includes its pinned esbuild dependency for build-time use.
 Node 20 reached end of life on 2026-04-30 and the floor names it because a great many projects
 still run it — nothing here needs a newer runtime, and CI proves that on a `20` leg. Choose it
 deliberately.
@@ -2667,7 +2667,7 @@ own origin, with request init `{ mode: "cors", credentials: "same-origin" }`.
 
 ### Precompiling browser catalogs
 
-Starting in 1.1.0, `lokalized compile` optionally builds a browser ES module from a directory of ordinary locale-named JSON files. Install the package as a development dependency if you only use it during the build. Add these npm scripts to compile translations before your application's existing `build` script and check previously generated files in CI.
+Starting in 1.1.0, `lokalized compile` optionally builds a browser ES module from a directory of ordinary locale-named JSON files. Install the CLI with `npm install --save-dev lokalized-compiler@1.1.0`. The generated modules can be served directly to browsers. Add these npm scripts to compile translations before your application's existing `build` script and check previously generated files in CI.
 
 ```json
 {
@@ -2683,7 +2683,7 @@ Choose the fallback from the locales you publish. A single-catalog build selects
 
 The compiler uses the ordinary SDK loading budgets. For example, an app with 120,000 translation nodes across its locales can append `--limit maximumTranslationNodes=120000` to its build command. Repeat `--limit NAME=INTEGER` to adjust individual budgets. The names are `maximumInputBytes`, `maximumReaderCharacters`, `maximumJsonNestingDepth`, `maximumTotalInputBytes`, `maximumLocalizedStringsFiles`, `maximumTranslationNodes`, `maximumWarnings`, and the directory traversal limit `maximumDiscoveryEntries`. The same settings apply to `--check`.
 
-Serve `public/` as the web root and import `loadStrings` and `supportedLocales` from `./i18n/strings.js` in your page. The read-only `supportedLocales` array contains the canonical tags your application can offer in a language picker. A filename such as `iw.json` appears as `he` in that list, and either spelling works with `loadStrings`. The application selects the language. Calling `loadStrings()` without a tag selects the configured fallback.
+Serve `public/` as the web root and import `loadStrings` and `supportedLocales` from `./i18n/strings.js` in your page. The read-only `supportedLocales` array contains the canonical tags your application can offer in a language picker. A filename such as `iw.json` appears as `he` in that list, and either spelling works with `loadStrings`. Calling `loadStrings()` selects the configured fallback. An explicit tag must name a compiled locale or a supported spelling. For browser preferences, import `chooseLocale` from the generated `./i18n/choose-locale.js` and call `await loadStrings(chooseLocale(navigator.languages))`. The chooser tries each preference and its parents in order. For example, `fr-CH` can select a compiled `fr` catalog. If every preference misses, it returns the configured fallback. The module is optional and sits beside each named bundle’s entry as well. [Complete browser example](https://lokalized.com/#browser-precompile).
 
 Await `loadStrings("en")` once, then use the returned `strings.get(key, values)` synchronously. When the user switches languages, await `loadStrings(newLocale)` before replacing the active instance and rendering again. Compiled lookups use the default per-key fallback behavior and the supplying locale's rules when rendering a fallback message.
 
@@ -2793,7 +2793,7 @@ strings.get("table.greeting", values);
 
 ### Loading from a browser without a bundler
 
-**The package ships a prebuilt browser distribution.** `package.json`'s `files` is `["src/", "types/", "dist/", "compiler/", "examples/precompiled/README.md", "examples/precompiled/index.html", "examples/readme/books/pt-BR.json", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md", "./README.md", "Documentation/JAVASCRIPT-GUIDE.md", "CHANGELOG.md", "measurements/lokalized-parity.json", "DIVERGENCES.md"]`, and `dist/browser/`
+**The package ships a prebuilt browser distribution.** `package.json`'s `files` is `["src/", "types/", "dist/", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md", "./README.md", "Documentation/JAVASCRIPT-GUIDE.md", "CHANGELOG.md", "measurements/lokalized-parity.json", "DIVERGENCES.md"]`, and `dist/browser/`
 holds the built form: one classic script, one single-file module root, and a module entry per
 optional subpath. Everything below loads it straight from a CDN with no build step of your own.
 
@@ -2801,7 +2801,7 @@ The host in these examples is jsDelivr, which serves any published npm package a
 `https://cdn.jsdelivr.net/npm/<package>@<version>/<path>` — no account, no configuration. It was
 chosen over unpkg on one measurement that decides it for this package: **unpkg does not serve
 brotli**, and the second column of the size table below is brotli. Substitute your own host freely;
-the paths are what matter. The versioned CDN URLs become available when this release is published.
+the paths are what matter. Pin the version in the CDN URL for reproducible deployments.
 Use the `./node_modules/…` paths below with a locally installed package to work offline.
 
 **Pin an exact version. Never `latest`.** A moving target is a catalog format and a pinned CLDR
@@ -3202,11 +3202,11 @@ second table. Both columns are re-derived on every run, so they describe this co
 
 | import | minified | brotli |
 |---|---|---|
-| `import { createStrings } from "lokalized"` | 184,720 | 54,916 |
-| `import { createLocaleMatcher, parseLanguageRanges } from "lokalized/negotiate"` | 93,352 | 32,323 |
+| `import { createStrings } from "lokalized"` | 184,289 | 54,869 |
+| `import { createLocaleMatcher, parseLanguageRanges } from "lokalized/negotiate"` | 93,352 | 32,360 |
 | `import { createSsrStamp, validateSsrStamp } from "lokalized/ssr"` | 6,810 | 2,043 |
 | `import { GENDER_FEMININE } from "lokalized"` | 2,350 | 914 |
-| the four above, in one bundle | 228,685 | 66,071 |
+| the four above, in one bundle | 228,257 | 65,839 |
 <!-- bundle-table:end -->
 
 <!-- dist-table:start -->
@@ -3216,15 +3216,15 @@ what a browser fetches for that entry: the entry plus every chunk it imports.
 
 | load | files | raw | brotli |
 |---|---|---|---|
-| `lokalized` | 1 | 188,000 | 55,852 |
-| `lokalized/core` | 8 | 187,361 | 55,659 |
-| `lokalized/parse` | 5 | 163,038 | 49,768 |
-| `lokalized/load` | 8 | 183,830 | 55,222 |
+| `lokalized` | 1 | 187,569 | 55,697 |
+| `lokalized/core` | 8 | 186,927 | 55,567 |
+| `lokalized/parse` | 5 | 163,091 | 49,759 |
+| `lokalized/load` | 8 | 183,883 | 55,294 |
 | `lokalized/ssr` | 3 | 7,844 | 2,436 |
-| `lokalized/negotiate` | 4 | 95,005 | 32,911 |
-| `lokalized/data/ordinal` | 9 | 194,070 | 57,251 |
-| `lokalized/data/ranges` | 9 | 196,598 | 57,366 |
-| `lokalized.global.js`, the classic script | 1 | 249,858 | 70,443 |
+| `lokalized/negotiate` | 4 | 95,058 | 33,018 |
+| `lokalized/data/ordinal` | 9 | 193,636 | 57,214 |
+| `lokalized/data/ranges` | 9 | 196,164 | 57,259 |
+| `lokalized.global.js`, the classic script | 1 | 249,430 | 70,217 |
 <!-- dist-table:end -->
 
 **What a no-build page downloads.** The table above is what a bundler produces from the source; this
@@ -3242,9 +3242,9 @@ larger, so a figure quoted in it overstates what a visitor on a modern CDN actua
 not printed here, because a number nothing re-derives is how this section came to be wrong before.
 
 Three things are worth reading off that table. **Half of the root bundle is one pinned CLDR table** —
-replacing `likely-subtags` with an empty one takes the same bundle from 184,720 to 161,791 minified
+replacing `likely-subtags` with an empty one takes the same bundle from 184,289 to 161,360 minified
 bytes, which is the price of resolving `fr-CH` to `fr` without asking the host. **The tables are
-shared, not duplicated**: adding three more subpaths to the root costs 43,965 bytes, not another
+shared, not duplicated**: adding three more subpaths to the root costs 43,968 bytes, not another
 whole copy. And **`lokalized/ssr` carries no pinned data at all**, which is what lets the stamp
 module sit in a page that does no matching.
 
@@ -3797,6 +3797,30 @@ has something to do, and `es` is a locale with no regional sibling to contrast w
   }
 }
 ```
+
+## Verifying and publishing the npm packages
+
+The source repository produces two independent npm tarballs. `lokalized` is the SDK. `lokalized-compiler` contains the build-time CLI, its parser and its exact esbuild dependency. An app that only serves compiled translations can install the compiler as its sole development dependency for Lokalized.
+
+For the 1.1.0 release, use Node 24 with the spec revision pinned in the CI workflow checked out at `../lokalized-spec`. Install dependencies with `npm ci` in both repositories. Build the Java 3.1.3 candidate with `mvn clean verify` in `../lokalized-java`. Build a separate Java 3.1.0 checkout at `63b63e47c982f7a87873c52ac2289cc0392f3329` with `mvn -DskipTests package` for the historical comparison. Run the following commands from the JS repository.
+
+```sh
+export LOKALIZED_JAVA_DIR=/path/to/lokalized-java-3.1.0
+npm run verify
+LOKALIZED_ORACLE_JDK=/path/to/jdk-21 npm run check:release-pair
+mkdir -p release-artifacts
+npm pack . --pack-destination release-artifacts
+npm pack ./packages/compiler --pack-destination release-artifacts
+shasum -a 256 release-artifacts/*.tgz
+```
+
+Set `LOKALIZED_CANDIDATE_JAVA_DIR` if the 3.1.3 checkout lives elsewhere. The pair check reads the built JAR and compares its results with JS. The package check installs the SDK and compiler into separate fresh projects and checks each tarball for reproducibility.
+
+The new compiler package needs its own npm publisher configuration. For the first release, claim the name in your npm account before dispatching the workflow. npm supports staging a separate bootstrap version under the new name. It creates a public `0.0.0-stage` placeholder and leaves the staged content pending approval. Reserve `1.1.0` for the release workflow. [npm staged publishing](https://docs.npmjs.com/staged-publishing/).
+
+Configure the GitHub trusted publisher for each package to allow direct publishing from `lokalized/lokalized-js`, workflow `publish.yml`, environment `npm-publish`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+
+After the release commits are available, run the **Publish** workflow twice against the same JS release ref. Choose one package per run and supply its own SHA-256, version `1.1.0`, dist-tag `latest`, and the full Java 3.1.3 commit SHA. The workflow rebuilds both candidates, checks the selected tarball’s digest, and verifies the published package’s provenance. Once both versions are visible, the website release workflow can test the install commands against npm.
 
 ## License
 

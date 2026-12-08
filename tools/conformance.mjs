@@ -56,6 +56,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // artifact of its own with one entry per DefaultStrings refusal site. It cannot turn a mismatch into
 // an `unsupported` — a Java refusal it does not declare keeps its Java values and FAILS — and an
 // entry no case consults turns the run red. See the decision recorded at the top of that file.
+import { releaseExpected } from "./lookup-diff/release-expectations.mjs";
 import { adaptConstructRefusal, staleConstructAdaptations } from "./construct-refusals.mjs";
 import { adaptDefineRefusal, staleDefineAdaptations } from "./define-refusals.mjs";
 
@@ -2433,24 +2434,7 @@ const DECLARED_MESSAGE_DIVERGENCES = {
     js: "translationFallbackPolicy returned null",
     why: "Java's SHAPE with the JS option name, matching localeSupplier/localeMatchSupplier at src/core/index.js:900/:914. Java names its own `translationFallbackPolicy`; the JS option is `translationFallbackPolicy`, so the identifier is the only remaining difference.",
   },
-  // THE SAME SPELLING, OF A LOCALE THIS PORT HAS NO SPELLING FOR. `LocaleUtils.requireWellFormed`
-  // interpolates `Locale#toString` — an underscore-and-hash form (`ja_JP_jp_#u-ca-japanese`) that is
-  // not a language tag, is not round-trippable, and exists nowhere in this port. The port names the
-  // same candidate by the tag it actually synthesized. Every other channel of these two rows agrees
-  // with Java byte for byte, including the attempted-locale list that CONTAINS this candidate under
-  // its tag spelling, so the divergence is the representation and nothing else.
-  //
-  // Inventing `Locale#toString` for one diagnostic would mean carrying a second locale
-  // serialization for the sole purpose of reproducing a string; the tag spelling is the one a JS
-  // consumer can look up in the very list the same error reports.
-  "Attempted locale 'ja_JP_jp_#u-ca-japanese' is not a well-formed IETF BCP 47 locale": {
-    js: "Attempted locale 'ja-JP-u-ca-japanese-x-lvariant-jp' is not a well-formed IETF BCP 47 locale",
-    why: "Java interpolates Locale#toString (LocaleUtils.java:60-61); the port names the same synthesized candidate by its BCP 47 tag, which is the spelling its own attemptedLocales list carries.",
-  },
-  "Attempted locale 'th_TH_th_#u-nu-thai' is not a well-formed IETF BCP 47 locale": {
-    js: "Attempted locale 'th-TH-u-nu-thai-x-lvariant-th' is not a well-formed IETF BCP 47 locale",
-    why: "Java interpolates Locale#toString (LocaleUtils.java:60-61); the port names the same synthesized candidate by its BCP 47 tag, which is the spelling its own attemptedLocales list carries.",
-  },
+
 };
 
 /**
@@ -3066,30 +3050,11 @@ const commitFieldReads = (operation) => {
   for (const field of currentCaseFieldReads) set.add(field);
 };
 
-// Seven frozen Java 3.1.0 rows exercise header aliases whose priority changed in 3.1.3.
-// Each replacement is an observation from the same VectorOracle run on both release JARs.
-const selectionUpdates = JSON.parse(readFileSync(new URL("./lookup-diff/selection-vector-updates.json", import.meta.url), "utf8"));
-
-function currentSelectionExpected(testCase) {
-  const updates = selectionUpdates[testCase.id];
-  if (!updates) return testCase.expected;
-  const expected = structuredClone(testCase.expected);
-  for (const [path, previous, current] of updates) {
-    const fields = path.split(".");
-    const field = fields.pop();
-    const parent = fields.reduce((value, name) => value[name], expected);
-    if (parent[field] !== previous)
-      throw new Error(`Stale Java 3.1.0 selection observation for ${testCase.id} at ${path}`);
-    parent[field] = current;
-  }
-  return expected;
-}
-
 /** Execute one case. Returns {ok} or {ok:false, actual, wanted}; throws Unsupported to skip. */
 function runCase(testCase, fixture) {
   const { operation, input } = testCase;
   currentCaseFieldReads = new Set();
-  const expected = recordingExpected(currentSelectionExpected(testCase), operation);
+  const expected = recordingExpected(releaseExpected(testCase), operation);
 
   // Per case, exactly as the oracle clears its own channels per case. A fresh `Strings` is built for
   // every case, so nothing survives here except what this case's lookup did.

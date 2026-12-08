@@ -166,16 +166,12 @@ describe("requireWellFormed at the per-call `{ locale }` ingress — Java's `Loc
     );
   });
 
-  it("CONTROL — the walk's OWN refusal still fires, at its own site and with its own wording", () => {
-    // `ja-JP-x-lvariant-JP` passes the ingress and is refused four candidates later, on the
-    // variant-LOWERCASED twin the chain synthesizes. A port that moved the check to the tag layer
-    // would refuse it here instead, with the wrong description and an empty trace.
+  it("accepts the valid legacy request and never consults policy for its invalid lowercase twin", () => {
     const { strings, calls } = instrumented({ localeSupplier: () => "fr" });
-    assert.throws(
-      () => strings.getResult("Hello", undefined, { locale: "ja-JP-x-lvariant-JP" }),
-      /^TypeError: Attempted locale 'ja-JP-u-ca-japanese-x-lvariant-jp' is not a well-formed/,
-    );
-    assert.equal(calls.length, 8, "the whole chain is walked before the refusal, exactly as in Java");
+    const result = strings.getResult("Hello", undefined, { locale: "ja-JP-x-lvariant-JP" });
+    assert.equal(result.translation, "bonjour");
+    assert.deepEqual(calls, result.attemptedLocales.slice(0, -1).map((tag) => `policy:${tag}`));
+    assert.ok(!result.attemptedLocales.includes("ja-JP-u-ca-japanese-x-lvariant-jp"));
   });
 });
 

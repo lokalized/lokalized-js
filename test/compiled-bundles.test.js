@@ -34,6 +34,7 @@ async function measuredColdLoad(entry, locale, root) {
   let brotliBytes = 0;
   for (const url of urls) {
     assert.ok(!url.endsWith("/values.js"));
+    assert.ok(!url.endsWith("/choose-locale.js"));
     const bytes = await readFile(new URL(url));
     brotliBytes += brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
   }
@@ -84,6 +85,8 @@ test("named bundles retain per-key fallback, inventory and scoped types; report 
   // Both French and English have a conditional donor, with the very same module URL.
   assert.equal(mini.sizes.find(({ locale }) => locale === "fr").requests, 3);
   for (const bundle of result.bundles) {
+    const { chooseLocale } = await import(pathToFileURL(join(dirname(bundle.entry), "choose-locale.js")));
+    assert.equal(chooseLocale(["de", "fr-CH"]), "fr");
     for (const size of bundle.sizes)
       assert.deepEqual(size, await measuredColdLoad(bundle.entry, size.locale, options.root));
   }

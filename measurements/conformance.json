@@ -2781,7 +2781,6 @@
     "ingress-matrix.policy.per-call-missing-or-no-match-overrides-instance-any-failure",
     "interpolation-escapes.strict.missing-value-for-real-placeholder-fails-despite-escapes",
     "locale-identity.plural-rules.ru-su-uses-russian-cardinal-forms",
-    "lvariant.exhausting-walk.en-us-posix.duplicate-attempted-language-tag",
     "m3b-form-diagnostics-value-types.range.end-wrong-type-gender",
     "m3b-form-diagnostics-value-types.range.start-wrong-type-string",
     "m3b-form-diagnostics.animacy.form-absent",

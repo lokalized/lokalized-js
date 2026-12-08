@@ -203,6 +203,7 @@ for (const name of DIFFERENTIALS) {
       entry.facts?.selectionProfileSha256 !== selectionProfileSha256 ||
       entry.facts?.aliasProfileSha256 !== aliasProfileSha256 ||
       entry.facts?.exercised?.correctedWalks !== 24 ||
+      entry.facts?.exercised?.correctedRefusals !== 21604 ||
       entry.facts?.exercised?.fallbackProfileCases !== fallbackProfile.cases.length ||
       entry.facts?.exercised?.historicalFallbackDifferences !== changedFallbackCases.length)) {
     problems.push("diff:lookup must measure the current fallback profile and its historical Java differences; re-run npm run diff:all");

@@ -33,7 +33,7 @@
  * in every workflow is pinned to a full commit, one action to one commit
  * (`test/workflow-pins.test.js`, which reads the whole directory so CI is covered too).
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -148,6 +148,31 @@ function stepBody(step) {
   const run = child(step, "run");
   return run?.block ?? run?.value ?? "";
 }
+
+test("the build selects the requested package and verifies the Java release before packing", () => {
+  const options = at(tree, "on", "workflow_dispatch", "inputs", "package", "options");
+  assert.deepEqual(options?.flow, ["lokalized", "lokalized-compiler"]);
+  const steps = stepsOf(tree, "build").map(stepBody);
+  const selection = steps.find((body) => body.includes("NPM_PACKAGE_DIR="));
+  assert.ok(selection);
+  const pair = steps.findIndex((body) => body.includes("npm run check:release-pair"));
+  assert.ok(pair >= 0 && steps.findIndex((body) => body.includes('npm pack "$NPM_PACKAGE_DIR"')) > pair);
+  const temp = mkdtempSync(join(tmpdir(), "lokalized-workflow-pack-"));
+  try {
+    for (const [name, directory] of [["lokalized", "."], ["lokalized-compiler", "./packages/compiler"]]) {
+      const envFile = join(temp, name);
+      const version = JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8")).version;
+      const result = spawnSync("bash", ["-ec", selection], {
+        cwd: root, env: { ...process.env, NPM_PACKAGE: name, GITHUB_ENV: envFile, ASKED: version },
+        encoding: "utf8",
+      });
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(readFileSync(envFile, "utf8").trim(), `NPM_PACKAGE_DIR=${directory}`);
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 test("the full gate runs in the OTHER job, and publishing DEPENDS on it", () => {
   // Structural, not textual. The previous rule compared `indexOf` over the file including comments
@@ -385,11 +410,11 @@ const plan = JSON.parse(fs.readFileSync(path.join(dir, "plan.json"), "utf8"));
 const answer = plan[Math.min(n, plan.length - 1)], v = process.env.VERSION;
 if (answer === "absent") { console.log(JSON.stringify({ error: { code: "E404", summary: "No match found for version " + v } })); process.exit(1); }
 if (answer === "error") { console.error("npm error code E503 (stand-in)"); console.log(JSON.stringify({ error: { code: "E503", summary: "Service Unavailable" } })); process.exit(1); }
-const doc = { name: "lokalized", version: v, "dist-tags": { next: v }, dist: {} };
+const doc = { name: process.env.NPM_PACKAGE, version: v, "dist-tags": { next: v }, dist: {} };
 if (answer === "attested") doc.dist.attestations = { url: "https://example.invalid/att", provenance: { predicateType: "https://slsa.dev/provenance/v1" } };
 console.log(JSON.stringify(doc, null, 2));
 `;
-  const run = (/** @type {string[]} */ plan) => new Promise((settle) => {
+  const run = (/** @type {string[]} */ plan, packageName = "lokalized") => new Promise((settle) => {
     const dir = mkdtempSync(join(tmpdir(), "lokalized-report-"));
     writeFileSync(join(dir, "report.sh"), scaled);
     writeFileSync(join(dir, "npm-stand-in.cjs"), STUB);
@@ -400,7 +425,7 @@ console.log(JSON.stringify(doc, null, 2));
       writeFileSync(join(dir, tool), `#!/bin/sh\necho "${tool}: no network in this test" >&2\nexit 7\n`, { mode: 0o755 });
     writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
     const shell = spawn("bash", ["--noprofile", "--norc", "-eo", "pipefail", join(dir, "report.sh")],
-      { env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, VERSION, RUNNER_TEMP: dir } });
+      { env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, VERSION, NPM_PACKAGE: packageName, RUNNER_TEMP: dir } });
     let out = "";
     shell.stdout.on("data", (chunk) => { out += chunk; });
     shell.stderr.on("data", (chunk) => { out += chunk; });
@@ -421,6 +446,9 @@ console.log(JSON.stringify(doc, null, 2));
     assert.ok(r.calls.every((a) => a[0] === "view" && a.includes(`lokalized@${VERSION}`) && a.includes("--json") && a.includes("--fetch-retries=0")),
       `${name}: every read is \`npm view lokalized@<version> --json --fetch-retries=0\`; got ${JSON.stringify(r.calls)}`);
   }
+  const compiler = await run(["attested"], "lokalized-compiler");
+  assert.equal(compiler.code, 0, compiler.out);
+  assert.ok(compiler.calls[0].includes(`lokalized-compiler@${VERSION}`));
   // A version that is missing, then unreadable, then there: each failed read is survived, and the
   // step passes on the read that finds the attestation — not before, not after.
   assert.equal(late.code, 0, `a version that appears late must pass once it does\n${late.out}`);

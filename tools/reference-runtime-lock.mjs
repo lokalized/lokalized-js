@@ -69,7 +69,7 @@ function observe() {
  * carried from the record with nothing to carry them against.
  */
 function observeJava() {
-  const java = resolve(root, "../lokalized-java");
+  const java = resolve(process.env.LOKALIZED_JAVA_DIR ?? resolve(root, "../lokalized-java"));
   if (!existsSync(join(java, "pom.xml"))) return null;
   const git = { cwd: java, encoding: /** @type {const} */ ("utf8"), stdio: /** @type {const} */ (["ignore", "pipe", "ignore"]) };
   const at = (/** @type {string[]} */ args) => { try { return execFileSync("git", args, git).trim(); } catch { return null; } };

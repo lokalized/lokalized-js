@@ -1,0 +1,42 @@
+{
+  "name": "lokalized-compiler",
+  "version": "1.1.0",
+  "description": "Compile and lint Lokalized JSON catalogs for web applications.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {},
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "lokalized": "./compiler/cli.mjs"
+  },
+  "files": [
+    "compiler/",
+    "src/",
+    "examples/precompiled/index.html",
+    "examples/readme/books/pt-BR.json",
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "scripts": {
+    "prepack": "node ../../tools/prepare-compiler-package.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lokalized/lokalized-js.git",
+    "directory": "packages/compiler"
+  },
+  "homepage": "https://www.lokalized.com",
+  "bugs": {
+    "url": "https://github.com/lokalized/lokalized-js/issues"
+  },
+  "publishConfig": {
+    "tag": "latest"
+  }
+}

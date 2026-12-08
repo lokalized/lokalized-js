@@ -2,9 +2,10 @@
 
 This page renders zero, one and three books in Brazilian Portuguese from the [book-count catalog](../readme/books/pt-BR.json). The zero case uses a whole-message alternative. The other two use a cardinality placeholder to select *livro* or *livros*.
 
-In a project with the compiler installed, generate the page and translations together.
+Install the build tools in your app, then generate the page and translations together.
 
 ```sh
+npm install --save-dev lokalized-compiler@1.1.0
 npx lokalized compile --example books --out public/books
 python3 -m http.server 8000 --bind 127.0.0.1 --directory public/books
 ```
@@ -13,7 +14,7 @@ To change the catalog in a source checkout, run the regular build command from t
 
 ```sh
 npm ci
-npx lokalized compile --catalogs examples/readme/books --out examples/precompiled/i18n
+node compiler/cli.mjs compile --catalogs examples/readme/books --out examples/precompiled/i18n
 ```
 
 Serve the example directory with any static HTTP server. For example, with Python installed, run this command from the same project root.
@@ -31,7 +32,7 @@ const strings = await loadStrings("pt-BR");
 strings.get("I read {{bookCount}} books.", { bookCount: 3 }); // "Li 3 livros."
 ```
 
-For a language picker, import `supportedLocales` from the same module. Load the user's selected tag, then use that instance for subsequent lookups. To publish this example, deploy `index.html` and the whole generated `i18n/` directory together. After editing the JSON, rerun the compile command. Appending `--check` verifies the output without writing files.
+For a language picker, import `supportedLocales` from the same module. Load the user's selected tag, then use that instance for subsequent lookups. To start in the browser’s preferred language, import `chooseLocale` from `./i18n/choose-locale.js` and pass `chooseLocale(navigator.languages)` to `loadStrings`. To publish this example, deploy `index.html` and the whole generated `i18n/` directory together. After editing the JSON, rerun the compile command. Appending `--check` verifies the output without writing files.
 
 By default, a lookup returns the interpolated message key when translation fails. To make strict lookups the app default, reuse a shared loader whenever the language changes. A readable message key can still provide its own fallback for one call.
 

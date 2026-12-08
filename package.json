@@ -8,17 +8,10 @@
   "engines": {
     "node": ">=20"
   },
-  "bin": {
-    "lokalized": "./compiler/cli.mjs"
-  },
   "files": [
     "src/",
     "types/",
     "dist/",
-    "compiler/",
-    "examples/precompiled/README.md",
-    "examples/precompiled/index.html",
-    "examples/readme/books/pt-BR.json",
     "LICENSE",
     "NOTICE",
     "THIRD-PARTY-NOTICES.md",
@@ -104,6 +97,7 @@
     "check:readonly": "node tools/temp-hygiene.mjs node tools/readonly-surface.mjs",
     "check:dist": "node tools/temp-hygiene.mjs node tools/build-browser.mjs",
     "subset": "node tools/subset-likely-subtags.mjs",
+    "check:release-pair": "node tools/check-release-pair.mjs",
     "check:release": "node tools/temp-hygiene.mjs node tools/release-check.mjs",
     "smoke:worker": "node tools/temp-hygiene.mjs node tools/worker-smoke.mjs",
     "build:browser": "node tools/build-browser.mjs --write",
@@ -121,11 +115,9 @@
     "check:reference-lock": "node tools/temp-hygiene.mjs node tools/reference-runtime-lock.mjs",
     "reference-lock": "node tools/reference-runtime-lock.mjs --write"
   },
-  "optionalDependencies": {
-    "esbuild": "0.28.2"
-  },
   "devDependencies": {
     "@types/node": "20.19.43",
+    "esbuild": "0.28.2",
     "typedoc": "0.28.20",
     "typescript": "^5.6.0",
     "workerd": "1.20260922.1"

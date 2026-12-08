@@ -1,0 +1,272 @@
+{
+  "lvariant.exhausting-walk.en-us-posix.duplicate-attempted-language-tag": {
+    "match": {
+      "consideredLocales": [
+        "fr",
+        "nb",
+        "nn"
+      ],
+      "effectiveWeight": null,
+      "fallbackLocale": "fr",
+      "isMatch": false,
+      "languageRange": null,
+      "locale": null,
+      "matchType": "NONE",
+      "requestedLanguageRanges": [
+        {
+          "range": "en-us-posix",
+          "weight": 1
+        }
+      ]
+    },
+    "policyCalls": [
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "en-US-POSIX",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "en-US",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "en",
+        "reason": "MISSING_TRANSLATION"
+      }
+    ],
+    "result": {
+      "attemptedLocales": [
+        "en-US-POSIX",
+        "en-US",
+        "en",
+        "fr"
+      ],
+      "failureCause": null,
+      "failureReason": null,
+      "isFallback": true,
+      "key": "Hello",
+      "localeMatchResult": {
+        "consideredLocales": [
+          "fr",
+          "nb",
+          "nn"
+        ],
+        "effectiveWeight": null,
+        "fallbackLocale": "fr",
+        "isMatch": false,
+        "languageRange": null,
+        "locale": null,
+        "matchType": "NONE",
+        "requestedLanguageRanges": [
+          {
+            "range": "en-us-posix",
+            "weight": 1
+          }
+        ]
+      },
+      "lookupLocale": "en-US-POSIX",
+      "resolvedLocale": "fr",
+      "status": "TRANSLATED",
+      "translation": "bonjour"
+    }
+  },
+  "lvariant.exhausting-walk.ja-jp.ill-formed-attempted-locale": {
+    "match": {
+      "consideredLocales": [
+        "fr",
+        "nb",
+        "nn"
+      ],
+      "effectiveWeight": null,
+      "fallbackLocale": "fr",
+      "isMatch": false,
+      "languageRange": null,
+      "locale": null,
+      "matchType": "NONE",
+      "requestedLanguageRanges": [
+        {
+          "range": "ja-jp-u-ca-japanese-x-lvariant-jp",
+          "weight": 1
+        }
+      ]
+    },
+    "policyCalls": [
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja-JP-u-ca-japanese-x-lvariant-JP",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja-JP-u-ca-japanese-x-lvariant",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja-JP-u-ca-japanese",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja-JP-u-ca",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja-JP",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "ja",
+        "reason": "MISSING_TRANSLATION"
+      }
+    ],
+    "result": {
+      "attemptedLocales": [
+        "ja-JP-u-ca-japanese-x-lvariant-JP",
+        "ja-JP-u-ca-japanese-x-lvariant",
+        "ja-JP-u-ca-japanese",
+        "ja-JP-u-ca",
+        "ja-JP",
+        "ja",
+        "fr"
+      ],
+      "failureCause": null,
+      "failureReason": null,
+      "isFallback": true,
+      "key": "Hello",
+      "localeMatchResult": {
+        "consideredLocales": [
+          "fr",
+          "nb",
+          "nn"
+        ],
+        "effectiveWeight": null,
+        "fallbackLocale": "fr",
+        "isMatch": false,
+        "languageRange": null,
+        "locale": null,
+        "matchType": "NONE",
+        "requestedLanguageRanges": [
+          {
+            "range": "ja-jp-u-ca-japanese-x-lvariant-jp",
+            "weight": 1
+          }
+        ]
+      },
+      "lookupLocale": "ja-JP-u-ca-japanese-x-lvariant-JP",
+      "resolvedLocale": "fr",
+      "status": "TRANSLATED",
+      "translation": "bonjour"
+    }
+  },
+  "lvariant.exhausting-walk.th-th.ill-formed-attempted-locale": {
+    "match": {
+      "consideredLocales": [
+        "fr",
+        "nb",
+        "nn"
+      ],
+      "effectiveWeight": null,
+      "fallbackLocale": "fr",
+      "isMatch": false,
+      "languageRange": null,
+      "locale": null,
+      "matchType": "NONE",
+      "requestedLanguageRanges": [
+        {
+          "range": "th-th-u-nu-thai-x-lvariant-th",
+          "weight": 1
+        }
+      ]
+    },
+    "policyCalls": [
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th-TH-u-nu-thai-x-lvariant-TH",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th-TH-u-nu-thai-x-lvariant",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th-TH-u-nu-thai",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th-TH-u-nu",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th-TH",
+        "reason": "MISSING_TRANSLATION"
+      },
+      {
+        "causeType": null,
+        "decision": true,
+        "locale": "th",
+        "reason": "MISSING_TRANSLATION"
+      }
+    ],
+    "result": {
+      "attemptedLocales": [
+        "th-TH-u-nu-thai-x-lvariant-TH",
+        "th-TH-u-nu-thai-x-lvariant",
+        "th-TH-u-nu-thai",
+        "th-TH-u-nu",
+        "th-TH",
+        "th",
+        "fr"
+      ],
+      "failureCause": null,
+      "failureReason": null,
+      "isFallback": true,
+      "key": "Hello",
+      "localeMatchResult": {
+        "consideredLocales": [
+          "fr",
+          "nb",
+          "nn"
+        ],
+        "effectiveWeight": null,
+        "fallbackLocale": "fr",
+        "isMatch": false,
+        "languageRange": null,
+        "locale": null,
+        "matchType": "NONE",
+        "requestedLanguageRanges": [
+          {
+            "range": "th-th-u-nu-thai-x-lvariant-th",
+            "weight": 1
+          }
+        ]
+      },
+      "lookupLocale": "th-TH-u-nu-thai-x-lvariant-TH",
+      "resolvedLocale": "fr",
+      "status": "TRANSLATED",
+      "translation": "bonjour"
+    }
+  }
+}

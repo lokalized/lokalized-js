@@ -4,8 +4,9 @@
      gates something, so a divergence that stops being true fails a check rather than outliving
      this file. Regenerate with `node tools/divergences.mjs --write`. -->
 
-This package is a port of [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0 and
-matches 2161 frozen behaviours and applies the 3.1.3 parsed-header correction to seven. Every
+JavaScript 1.1.0 targets [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.3.
+The frozen Java 3.1.0 corpus supplies 2158 unchanged JS expectations. Ten cases
+use the Java 3.1.3 results for seven parsed headers and three legacy fallback walks. Every
 declared difference appears below.
 
 ## Locale selection before Java 3.1.3
@@ -38,6 +39,16 @@ Seven frozen observations cover expanded Mandarin and sign-language headers. The
 | zh-guoyu | zh | cmn |
 | sgn-NO | nsi | nsl |
 
+## Legacy variants in fallback walks
+
+Three Java 3.1.0 corpus rows reached the French catalog but threw while reporting the attempted locales. Java 3.1.3 and JS 1.1.0 preserve the first valid spelling of each candidate and translate Hello as bonjour. The live release check compares the full results.
+
+| Requested locale | Java 3.1.0 diagnostic |
+|---|---|
+| en-US-x-lvariant-POSIX | Duplicate POSIX variant |
+| ja-JP-x-lvariant-JP | Ill-formed generated jp variant |
+| th-TH-x-lvariant-TH | Ill-formed generated th variant |
+
 ## Features with no counterpart here
 
 These are JVM-only by construction. They can never be ported, and the corpus records them as such: 170 of its cases exercise them.
@@ -63,8 +74,6 @@ The failure is the same one; the sentence is not. Every row is compared against 
 |---|---|---|
 | TranslationFailureHandler returned null | translationFailureHandler returned null | Java's SHAPE with the JS option name, matching localeSupplier/localeMatchSupplier at src/core/index.js:900/:914. Java names its own `TranslationFailureHandler`; the JS option is `translationFailureHandler`, so the identifier is the only remaining difference. |
 | translationFallbackPolicy returned null | translationFallbackPolicy returned null | Java's SHAPE with the JS option name, matching localeSupplier/localeMatchSupplier at src/core/index.js:900/:914. Java names its own `translationFallbackPolicy`; the JS option is `translationFallbackPolicy`, so the identifier is the only remaining difference. |
-| Attempted locale 'ja_JP_jp_#u-ca-japanese' is not a well-formed IETF BCP 47 locale | Attempted locale 'ja-JP-u-ca-japanese-x-lvariant-jp' is not a well-formed IETF BCP 47 locale | Java interpolates Locale#toString (LocaleUtils.java:60-61); the port names the same synthesized candidate by its BCP 47 tag, which is the spelling its own attemptedLocales list carries. |
-| Attempted locale 'th_TH_th_#u-nu-thai' is not a well-formed IETF BCP 47 locale | Attempted locale 'th-TH-u-nu-thai-x-lvariant-th' is not a well-formed IETF BCP 47 locale | Java interpolates Locale#toString (LocaleUtils.java:60-61); the port names the same synthesized candidate by its BCP 47 tag, which is the spelling its own attemptedLocales list carries. |
 | No PhoneticResolver was configured. Provide one via Strings.Builder#phoneticResolver(...) | No phoneticResolver was configured. Provide one via createStrings({ phoneticResolver }) | TWO IDENTIFIERS, AND NOTHING ELSE. Java's default resolver (DefaultStrings.java:76-79) names `PhoneticResolver`, an INTERFACE this port does not have -- the JS surface is the `phoneticResolver` option -- and `Strings.Builder#phoneticResolver(...)`, a fluent builder the JS API replaced with an object literal. Advice a JS caller cannot follow is worse than a divergence. The port's message used to append `to classify the term supplied for locale '..'` as well; that clause was the port diverging further than these two identifiers require and it is gone. |
 | but was Integer | but was number | NO TOTAL MAPPING EXISTS. Java prints `value.getClass().getSimpleName()`; `Integer`, `Double` and `Float` all arrive in JS as one `number`, so there is no function from the JS value to the Java class name and any spelling would be a coin flip that reads as fact. The corpus records both halves: `phonetic-resolver.input.integer` passes a bare `5` and `phonetic-resolver.input.double` passes `{$lokalized:'double', value:'1.5'}`. THOSE TWO ROWS ARE SEPARABLE AND THE ENTRY DOES NOT REST ON THEM BEING OTHERWISE -- an earlier version of this text said they 'differ ONLY in the Java class, from the same JS value', which `Number.isInteger` refutes in one line and which invited a reader to delete the entry. What makes the mapping non-total is the decoder: `placeholderValue` sends BOTH tags through `Number(value.value)`, so a Java `Double` of `2.0` is the JS number `2` and is indistinguishable from a Java `Integer` 2. The collision is real wherever the Double is integral; these two rows merely happen not to be that pair. Contrast `String`, `Boolean`, `BigDecimal`, `PluralOperands` and the tagged language forms, which the port now reproduces exactly because each JS value determines its Java class unambiguously. |
 | but was Double | but was number | The other half of the `Integer`/`Double` collision above; same argument, opposite row. |

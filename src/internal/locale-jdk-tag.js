@@ -748,20 +748,10 @@ export function jdkLocaleWellFormed(tag) {
  * The predicate is `jdkLocaleWellFormed`'s and is not restated; what this adds is Java's sentence
  * and Java's TIMING. Timing is the whole behaviour: Java refuses `en__NY` before
  * `TranslationOptions` is even built, so no candidate is attempted, no `translationFallbackPolicy`
- * is consulted and no `TranslationFailureHandler` fires. A port that reached the same refusal from
- * inside the walk — which is what `attemptedLocaleRefusal` does for the chain's SYNTHESIZED members
- * — would run a whole walk Java never starts, and the callback trace is where that shows.
+ * is consulted and no `TranslationFailureHandler` fires. Caller-supplied invalid tags raise
+ * `RangeError` at ingress. The fallback walk uses the predicate directly to skip a synthesized
+ * invalid candidate before it reaches lookups, observers, or policy callbacks.
  *
- * `RangeError`, not the `TypeError` `attemptedLocaleRefusal` raises, and the two are deliberately
- * different. Malformed-direct-input refusal is scoped to the caller's OWN direct locale and
- * sits at the validation boundary; these three sites ARE that boundary, so this is
- * `normalizeTag`'s sibling and carries `normalizeTag`'s error class and the identical sentence tail.
- * `attemptedLocaleRefusal`'s locales are synthesized by the chain rather than spelled by the caller,
- * which is the argument recorded in its own docblock for the other class. Java raises
- * `IllegalArgumentException` at both, and `tools/conformance.mjs`'s `ERROR_NAME` permits
- * `TypeError | RangeError` for it.
- *
- * THE TAG IS ALREADY NORMALIZED at every call site, and that is required rather than incidental:
  * Java validates the `Locale` the caller's tag denotes, and `normalizeTag` is this port's tag ->
  * `Locale` -> tag round trip (the one `npm run diff:direct-tag` compares against `toLanguageTag`
  * over 46,400 tags). Validating the RAW spelling would ask a different question than Java's.

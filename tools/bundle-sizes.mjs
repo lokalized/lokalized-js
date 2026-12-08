@@ -502,9 +502,9 @@ for (const anchor of ANCHORS) {
 // pin itself: a caret would let `npm install` move esbuild, and every number in the table would
 // move with it on somebody else's checkout while the file that records them stayed untouched.
 // Measured: 0.24.2 and 0.28.2 disagree on the root bundle by 9 bytes and on `negotiate` by 161.
-const pinned = pkg.optionalDependencies?.esbuild;
+const pinned = pkg.devDependencies?.esbuild;
 if (!/^\d+\.\d+\.\d+$/.test(pinned ?? ""))
-  problems.push(`optionalDependencies.esbuild is '${pinned}'; it must be an exact version, because a range` +
+  problems.push(`devDependencies.esbuild is '${pinned}'; it must be an exact version, because a range` +
     ` lets the bundler move under a table nothing would re-record`);
 else if (pinned !== esbuild.version)
   problems.push(`package.json pins esbuild ${pinned} and this checkout has ${esbuild.version};` +

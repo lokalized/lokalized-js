@@ -36,8 +36,9 @@ test("the book-count page uses the ordinary catalog and stays small including al
   const ordinary = createStrings({
     fallbackLocale: "pt-BR", localeSupplier: () => "pt-BR", localizedStringSupplier: () => ({ "pt-BR": raw }),
   });
-  // Leave the optional values entry off the server for this ordinary app.
+  // Leave both optional entries off the server for this ordinary app.
   await rm(join(out, "values.js"));
+  await rm(join(out, "choose-locale.js"));
   const { loadStrings } = await import(pathToFileURL(entry).href);
   const compiled = await loadStrings("pt-BR");
   const key = "I read {{bookCount}} books.";
@@ -223,7 +224,11 @@ test("the compiler validates the fallback and tiebreaker order through the stand
   for (const [tag, entries] of [["fr-CA", {}], ["fr", { K: "parent" }], ["en", { K: "fallback" }]])
     await write(tag, entries);
   await assert.rejects(compileDirectory({ catalogs, out }), /--fallback/);
-  await assert.rejects(compileDirectory({ catalogs, out, fallbackLocale: "en" }), /--tiebreaker/);
+  await assert.rejects(compileDirectory({ catalogs, out, fallbackLocale: "en" }), (error) => {
+    assert.match(error.message, /--tiebreaker/);
+    assert.doesNotMatch(error.message, /createStrings|tiebreakerLocalesByLanguageCode/);
+    return true;
+  });
   const { entry } = await compileDirectory({ catalogs, out, fallbackLocale: "en", tiebreakers: [["fr", "fr-CA"]] });
   const { loadStrings } = await import(pathToFileURL(entry).href);
   assert.equal((await loadStrings("fr-CA")).get("K"), "parent");
@@ -271,6 +276,31 @@ test("the generated locale list uses canonical tags and the loader accepts sourc
   const second = await compileDirectory({ catalogs: canonical.catalogs, out: canonical.out, fallbackLocale: "iw" });
   const api = await import(pathToFileURL(second.entry).href);
   assert.equal((await api.loadStrings("iw")).get("Welcome"), "שלום");
+});
+
+test("the optional chooser resolves browser preferences to loadable compiled tags", async (t) => {
+  const { catalogs, out, write } = await site(t);
+  for (const tag of ["en", "fr", "fr-CA", "he", "x-test"])
+    await write(tag, { K: tag });
+  const options = { catalogs, out, fallbackLocale: "en", tiebreakers: [["fr-CA", "fr"]] };
+  const { entry } = await compileDirectory(options);
+  const { loadStrings } = await import(pathToFileURL(entry));
+  const chooser = join(out, "choose-locale.js");
+  const { chooseLocale } = await import(pathToFileURL(chooser));
+  for (const [preferences, expected] of [
+    [["de", "FR-ca"], "fr-CA"], [["fr-CH", "fr-CA"], "fr"],
+    [["fr-CA-u-ca-gregory"], "fr-CA"], [["fr-CA-x-device"], "fr-CA"],
+    [["iw-IL"], "he"], [["und-x-test"], "x-test"], [["x-test-beta"], "x-test"],
+    [["fr--CH", "de", "fr-CA"], "fr-CA"], [["de", "*"], "en"], [[], "en"],
+  ]) {
+    assert.equal(chooseLocale(preferences), expected);
+    assert.equal((await loadStrings(chooseLocale(preferences))).get("K"), expected);
+  }
+  assert.throws(() => chooseLocale("fr-CA"), TypeError);
+  await assert.rejects(loadStrings("fr-CH"), /Unknown compiled locale/);
+  await writeFile(chooser, "// Edited chooser");
+  await assert.rejects(compileDirectory({ ...options, check: true }), /Stale: .*choose-locale\.js/);
+  assert.equal(await readFile(chooser, "utf8"), "// Edited chooser");
 });
 
 test("private-use filenames use the SDK's lookup identity in every advertised and configured plan", async (t) => {
@@ -557,7 +587,7 @@ test("the compiler refuses a different resolved esbuild version before publishin
   await cp(new URL("../compiler/", import.meta.url), join(root, "compiler"), { recursive: true });
   for (const name of ["src", "node_modules"])
     await symlink(fileURLToPath(new URL("../" + name, import.meta.url)), join(root, name), "junction");
-  await writeFile(join(root, "package.json"), JSON.stringify({ type: "module", optionalDependencies: { esbuild: "0.0.0" } }));
+  await writeFile(join(root, "package.json"), JSON.stringify({ type: "module", dependencies: { esbuild: "0.0.0" } }));
   assert.throws(() => execFileSync(process.execPath, [join(root, "compiler", "cli.mjs"), "compile",
     "--catalogs", catalogs, "--out", out], { stdio: "pipe" }), /requires esbuild 0\.0\.0; resolved [\d.]+/);
   await assert.rejects(stat(out), { code: "ENOENT" });
@@ -667,6 +697,7 @@ test("generated declarations typecheck in a standalone TypeScript frontend", asy
   await writeFile(join(root, "app.ts"), `
     import { loadStrings, supportedLocales, type SupportedLocale, type MessageKey,
       type MessageInputs, type TypedStrings } from "./web/strings.js";
+    import { chooseLocale } from "./web/choose-locale.js";
     import { PHONETIC_OTHER, GENDER_FEMININE, decimal, pluralOperands } from "./web/values.js";
     const api = await loadStrings("en", { strict: true, bidiIsolation: "always", phoneticResolver: () => PHONETIC_OTHER });
     const axis: "gender" = GENDER_FEMININE.axis;
@@ -684,7 +715,9 @@ test("generated declarations typecheck in a standalone TypeScript frontend", asy
     // @ts-expect-error The strict option must be a boolean.
     await loadStrings("en", { strict: "true" });
     const locales: readonly ["en", "fr"] = supportedLocales;
-    const locale: SupportedLocale = "fr";
+    const locale: SupportedLocale = chooseLocale(["de", "fr-CH"] as const);
+    // @ts-expect-error The chooser takes an ordered list of locale tags.
+    chooseLocale("fr-CH");
     // @ts-expect-error Unsupported locale in this build.
     const unavailable: SupportedLocale = "de";
     const authored: MessageKey = "__proto__";

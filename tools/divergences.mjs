@@ -107,6 +107,17 @@ sections.push({
     rows: [["zh-cmn", "zh", "cmn"], ["zh-guoyu", "zh", "cmn"], ["sgn-NO", "nsi", "nsl"]] },
 });
 
+sections.push({
+  heading: "Legacy variants in fallback walks",
+  intro: "Three Java 3.1.0 corpus rows reached the French catalog but threw while reporting " +
+    "the attempted locales. Java 3.1.3 and JS 1.1.0 preserve the first valid spelling of each " +
+    "candidate and translate Hello as bonjour. The live release check compares the full results.",
+  table: { head: ["Requested locale", "Java 3.1.0 diagnostic"],
+    rows: [["en-US-x-lvariant-POSIX", "Duplicate POSIX variant"],
+      ["ja-JP-x-lvariant-JP", "Ill-formed generated jp variant"],
+      ["th-TH-x-lvariant-TH", "Ill-formed generated th variant"]] },
+});
+
 /* ------------------------------------------------------------------ 1. no JVM counterpart */
 sections.push({
   heading: "Features with no counterpart here",
@@ -319,14 +330,9 @@ const body = [
   "     gates something, so a divergence that stops being true fails a check rather than outliving",
   "     this file. Regenerate with `node tools/divergences.mjs --write`. -->",
   "",
-  // **3.0.0 UNTIL 2026-09-20, AND THE BEHAVIOURS IT COUNTS WERE NEVER 3.0.0's.** The corpus has
-  // been recorded against 3.1.0-SNAPSHOT since M-R S12/S13, and at least nine of the behaviours
-  // counted here — the `iana-equivalence.registry-gap.*` rows, all required and all passing —
-  // exist only because 3.1.0 answers differently from 3.0.0. The maintainer's decision: this is a
-  // port of 3.1.0 once that is released. The version is stated rather than derived because this
-  // file must run where lokalized-java is absent, which is every CI job.
-  "This package is a port of [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.0 and",
-  `matches ${conformance.passedIds.length - 7} frozen behaviours and applies the 3.1.3 parsed-header correction to seven. Every`,
+  "JavaScript 1.1.0 targets [lokalized-java](https://github.com/lokalized/lokalized-java) 3.1.3.",
+  `The frozen Java 3.1.0 corpus supplies ${conformance.passedIds.length - 10} unchanged JS expectations. Ten cases`,
+  "use the Java 3.1.3 results for seven parsed headers and three legacy fallback walks. Every",
   "declared difference appears below.",
   "",
   ...sections.flatMap((s) => [

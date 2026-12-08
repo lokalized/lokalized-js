@@ -39,7 +39,7 @@ jobs:
         with:
           repository: lokalized/lokalized-spec
           # Keep CI and publishing on the same reviewed spec revision.
-          ref: 465fe794f0be3510984f73b34f020d7403510f48
+          ref: 236f6edca8077093faa7c4b85b776a253792fbb9
           path: lokalized-spec
           # Shallow is fine here: nothing reads the spec's history, only its artifacts.
           fetch-depth: 1

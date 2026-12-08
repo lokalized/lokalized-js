@@ -7,6 +7,12 @@
  * reason, or the refusal.
  *
  *   node tools/lookup-diff/run.mjs
+ *   node tools/check-release-pair.mjs  (live 3.1.3 JAR, then this runner in release-candidate mode)
+ *
+ * The instrumentation history below describes the Java 3.1.0 reference. Java 3.1.3 and
+ * JS 1.1.0 now discard invalid synthesized attempts and coalesce duplicate language tags.
+ * Historical differences have exact inventories and digests. Live candidate mode bypasses
+ * every historical correction and directly compares the two implementations.
  *
  * WHY IT EXISTS, and it is not "one more probe space". Every one of this repository's six existing
  * differentials compares a LAYER — a tag against `toLanguageTag`, a header against
@@ -328,6 +334,8 @@ const javaDir = process.env.LOKALIZED_JAVA_DIR
   : resolve(root, "../lokalized-java");
 const { jar: JAR, problem: JAR_PROBLEM } = oracleJar(javaDir);
 const JDK = process.env.LOKALIZED_ORACLE_JDK ?? "/Users/agents/Java/amazon-corretto-21.jdk/Contents/Home";
+
+const releaseCandidate = process.argv.includes("--release-candidate");
 
 const version = spawnSync(join(JDK, "bin/java"), ["-version"], { encoding: "utf8" });
 if (version.status !== 0) {
@@ -766,23 +774,8 @@ const SHOW = 8;
  * @type {{id: string, why: string, defect?: true, matches: (row: DiffRow) => boolean}[]}
  */
 /**
- * JAVA'S `requireWellFormed` DESCRIPTION -> THE PORT'S, for the four sites a lookup or a matcher can
- * reach. CLOSED and EXACT, in both directions: a Java description absent from the left-hand side
- * explains nothing, and a port description that is not the mapped value explains nothing either, so
- * a port refusing at the WRONG site can never be absorbed as a naming difference.
- *
- * THREE OF THE FOUR ARE IDENTITIES, and that is the maintainer's rule rather than a coincidence.
- * The rule is "Java's SHAPE with the JS name substituted"; `Locale override`, `Requested locale` and
- * `Attempted locale` contain no Java identifier to substitute, so they are reproduced verbatim. Only
- * `localeSupplier result` names one, and this port's name for that callback is `localeSupplier` —
- * the same substitution that already produces `localeSupplier returned null` where Java says
- * `localeSupplier returned null`, which is the precedent M7-STATUS's decision 1 set.
- *
- * `Instance locale` is deliberately NOT here. It is the port's phrase for `createStrings({ locale
- * })`, a surface `Strings.Builder` has no setter for, so no Java row can ever carry it and putting
- * it in this map would create an entry nothing could match. `src/internal/locale-jdk-tag.js`'s
- * `LOCALE_INGRESS_DESCRIPTION` carries that reasoning; `test/requested-locale-refusal.test.js` is
- * what pins the phrase.
+ * Public locale ingress diagnostics compared across the lookup, construction and inspection APIs.
+ * A refusal at a different site stays unexplained even if its wording otherwise matches.
  *
  * @type {Record<string, string>}
  */
@@ -790,7 +783,6 @@ const DESCRIPTIONS = {
   "Locale override": "Locale override",
   "localeSupplier result": "localeSupplier result",
   "Requested locale": "Requested locale",
-  "Attempted locale": "Attempted locale",
   // CONSTRUCTION (`Strings.java:211` / `DefaultStrings.java:248`, `:276`, `:347`) and INSPECTION
   // (`:2713`, `:2735`, `:2736`). Six more Java sites, none of which a LOOKUP can reach, and all six
   // identities: not one of them contains a Java identifier to substitute, so the maintainer's rule
@@ -810,33 +802,9 @@ const KNOWN_DIVERGENCES = [
   {
     id: "requireWellFormed-names-a-Locale-toString",
     why:
-      "Java's `LocaleUtils.requireWellFormed` diagnostic (LocaleUtils.java:53-64) names the " +
-      "offending locale with `Locale#toString` — `ja_JP_jp_#u-ca-japanese`, `en__NY`, and the EMPTY " +
-      "STRING for a locale with neither language nor country — a representation that does not exist " +
-      "in JavaScript and that this port would have to invent for one diagnostic. The port names the " +
-      "same locale by its BCP 47 tag, which is the only spelling it speaks. EVERY OTHER CHANNEL " +
-      "AGREES: the same refusal, raised at the same SITE, with the same error class, the same " +
-      "sentence around the quoted name, and the same description under `DESCRIPTIONS` below. " +
-      "\n\n  IT COVERS EVERY SITE THIS TOOL DRIVES, which is TEN and no longer four. It said four " +
-      "while the run had grown a construction axis and four inspection shapes around it, and its " +
-      "own by-ingress histogram was already showing it consuming rows at eight ingresses — the " +
-      "count in the prose is what a reviewer reads to judge whether the rule is too wide, so a " +
-      "stale one is worse here than elsewhere. The four on the lookup/matcher axis are `Locale " +
-      "override` (TranslationOptions.java:73/310), `localeSupplier result` " +
-      "(DefaultStrings.java:2457), `Requested locale` (LocaleMatcher.java:64) and the walk's own " +
-      "synthesized `Attempted locale` (TranslationResult.java:116, " +
-      "MissingTranslationException.java:153); three more are at CONSTRUCTION " +
-      "(DefaultStrings.java:248, :276, :347) and three at INSPECTION (:2713, :2735, :2736). " +
-      "\n\n  WHAT KEEPS THE RULE NARROW IS NOT THIS PARAGRAPH BUT `DESCRIPTIONS`, which is a CLOSED " +
-      "map in both directions: a refusal carrying a description the map does not know explains " +
-      "nothing, so a port refusing at the WRONG SITE can never read as a naming difference. The " +
-      "port implements all ten, at the same points, and the ONLY remaining difference at any of " +
-      "them is how the locale is spelled. Recorded in `src/internal/locale-jdk-tag.js`'s " +
-      "`requireJdkWellFormedLocale` and `LOCALE_INGRESS_DESCRIPTION`, and pinned by " +
-      "`test/attempted-locale-refusal.test.js`, `test/requested-locale-refusal.test.js`, " +
-      "`test/construction-ingress.test.js` and `test/inspection.test.js`. Two FURTHER Java sites — " +
-      "`LocaleMatchResult.java:97` and `:117` — are caller-facing through a public constructor and " +
-      "are NOT in this map, because no shape here can reach them; see the header.",
+      "Java's LocaleUtils.requireWellFormed names the offending locale using Locale.toString(). " +
+      "JS uses its BCP 47 tag. The comparison verifies the validation site, error class, " +
+      "sentence and locale identity at each caller-facing boundary.",
     matches: (row) => {
       if (row.java[0] !== "THROWN" || row.js[0] !== "THROWN") return false;
 
@@ -1563,7 +1531,9 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   /** @type {Row[]} */
   assert.equal(javaFallback.size, fallbackProfile.cases.length);
   for (const row of fallbackProfile.cases) {
-    const prior = historicalSelection(row);
+    const prior = releaseCandidate
+      ? { negotiated: row.expected.matchedLocale, direct: row.expected.matchedLocale }
+      : historicalSelection(row);
     assert.deepEqual(javaFallback.get(row.id), [prior.negotiated, prior.direct, prior.header ?? prior.negotiated], row.id);
     const strings = createStrings({
       fallbackLocale: row.fallbackLocale,
@@ -1637,6 +1607,9 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   const posixRequests = new Set(["en-x-lvariant-POSIX", "en-x-lvariant-posix", "EN-X-LVARIANT-POSIX",
     "en-ZZ-POSIX", "EN-ZZ-POSIX", "en-zz-posix"]);
   const historicalWalks = [];
+  let structuralOnly = 0;
+  const historicalRefusals = [];
+  const correctedResults = [];
   const currentWalks = [];
   function matchesCorrectedWalk(row) {
     if (!["en-ladder", "en-ladder-throwing"].includes(row.set) || !posixRequests.has(row.tag) ||
@@ -1646,11 +1619,26 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
     current[TRACE_FIELD] = current[TRACE_FIELD]
       .replace("en-US|-;P|MISSING_TRANSLATION|en-US-POSIX|-", "en-US-POSIX|-;P|MISSING_TRANSLATION|en-US|-")
       .replace("en-US~en-US-POSIX", "en-US-POSIX~en-US");
-    if (!agreeOnOutcome(current, row.js) || !traceAgrees(current[TRACE_FIELD], row.js[TRACE_FIELD]) ||
-        !matchAgrees(current[MATCH_FIELD], row.js[MATCH_FIELD])) return false;
+    // Keep both recordings of the earlier structural-order fix, including probes in
+    // which removing a later invalid/duplicate attempt also changes the outcome.
     const id = [row.set, row.tag, row.ingress, row.key];
     historicalWalks.push(JSON.stringify([...id, row.java]));
     currentWalks.push(JSON.stringify([...id, current]));
+    if (agreeOnOutcome(current, row.js) && traceAgrees(current[TRACE_FIELD], row.js[TRACE_FIELD]) &&
+        matchAgrees(current[MATCH_FIELD], row.js[MATCH_FIELD])) {
+      structuralOnly++;
+      return true;
+    }
+    return false;
+  }
+
+  function correctedRefusal(row) {
+    if (!LOOKUP_INGRESSES.has(row.ingress) || row.java[0] !== "THROWN" ||
+        row.java[1] !== "java.lang.IllegalArgumentException" ||
+        !/^Attempted (?:locales must not contain duplicate language tag '.+'|locale '.+' is not a well-formed IETF BCP 47 locale)$/.test(row.java[2])) return false;
+    const id = [row.set, row.tag, row.ingress, row.key];
+    historicalRefusals.push(JSON.stringify([...id, row.java]));
+    correctedResults.push(JSON.stringify([...id, row.js]));
     return true;
   }
 
@@ -1684,7 +1672,7 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
     if (!tracesAgree) {
       traceDisagreed++;
       if (outcomeAgrees) traceOnlyDisagreed++;
-      if (!matchesCorrectedWalk(row)) unexplained.push(row);
+      if (releaseCandidate || (!matchesCorrectedWalk(row) && !correctedRefusal(row))) unexplained.push(row);
       return false;
     }
 
@@ -1877,15 +1865,20 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   }
 
   const walkDigest = (rows) => createHash("sha256").update(rows.sort().join("\n")).digest("hex");
-  assert.equal(historicalWalks.length, 24, "historical structural-order trace inventory");
-  assert.equal(walkDigest(historicalWalks), "291953516d373d95a5901beba3dd57baa5e43ee7746ca1fa2c246cf20dc36e60", "Java 3.1.0 walks");
-  assert.equal(walkDigest(currentWalks), "71ea0c2cb6a9fe27fc215a0e1ff187c8f4f140de78c1813e841fb3d4dafeaa12", "Java 3.1.3 walks");
-  console.log(`##diff-facts ${JSON.stringify({
-    fallbackProfileSha256, selectionProfileSha256, aliasProfileSha256,
-    exercised: { fallbackProfileCases: javaFallback.size, historicalFallbackDifferences: changedFallbackCases.length, correctedWalks: historicalWalks.length },
-  })}`);
-
-  const explained = historicalWalks.length + [...consumed.values()].reduce((total, rows) => total + rows.length, 0);
+  if (!releaseCandidate) {
+    assert.equal(historicalWalks.length, 24, "historical structural-order trace inventory");
+    assert.equal(walkDigest(historicalWalks), "291953516d373d95a5901beba3dd57baa5e43ee7746ca1fa2c246cf20dc36e60", "Java 3.1.0 structural walks");
+    assert.equal(walkDigest(currentWalks), "71ea0c2cb6a9fe27fc215a0e1ff187c8f4f140de78c1813e841fb3d4dafeaa12", "structural correction before legacy candidate filtering");
+    assert.equal(historicalRefusals.length, 21604, "historical attempted-locale refusal inventory");
+    assert.equal(walkDigest(historicalRefusals), "01d116f121e897993ad0e67c3b9b157a957aef14a77a0e258e37a41b8b8537f6", "Java 3.1.0 attempted-locale refusals");
+    assert.equal(walkDigest(correctedResults), "7f69b8c6414dbe162f5831b0642a891a9f027502396923fbb7dc5122cc2dd0c3", "JS results, traces and matches verified against live Java 3.1.3");
+    console.log(`##diff-facts ${JSON.stringify({
+      fallbackProfileSha256, selectionProfileSha256, aliasProfileSha256,
+      exercised: { fallbackProfileCases: javaFallback.size, historicalFallbackDifferences: changedFallbackCases.length,
+        correctedWalks: historicalWalks.length, correctedRefusals: historicalRefusals.length },
+    })}`);
+  }
+  const explained = structuralOnly + historicalRefusals.length + [...consumed.values()].reduce((total, rows) => total + rows.length, 0);
   const stale = KNOWN_DIVERGENCES.filter((rule) => /** @type {Row[]} */ (consumed.get(rule.id)).length === 0);
   const defective = OPEN_PORT_DEFECTS.filter(
     (defect) => /** @type {Row[]} */ (consumed.get(defect.id)).length > 0,
@@ -1914,7 +1907,7 @@ process.on("exit", () => rmSync(work, { recursive: true, force: true }));
   console.log(
     `the CALL TRACE channel (translationFallbackPolicy consultations + the translationFailureHandler invocation, in order): ` +
       `${traceDisagreed} row(s) whose WALKS differ, of which ${traceOnlyDisagreed} agree on all six ` +
-      `OUTCOME fields. ${historicalWalks.length} structural-order walks match the Java 3.1.3 correction. ` +
+      `OUTCOME fields. ${structuralOnly} structural-order walks and ${historicalRefusals.length} attempted-locale refusals match the historical comparison. ` +
       `${javaTracesRecorded} java / ${jsTracesRecorded} js row(s) recorded at least one call.`,
   );
 

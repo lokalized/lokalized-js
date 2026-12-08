@@ -1,21 +1,6 @@
 // @ts-check
 
-/**
- * The two port defects `tools/lookup-diff/` found on its first two runs, pinned as unit assertions.
- *
- * NEITHER IS REACHABLE FROM THE CORPUS, and that is measured rather than assumed: `npm run
- * conformance` prints the identical line with each defect REINTRODUCED — **1,960 passed / 0 FAILED,
- * exit 0** either way — while this file goes 4 red and 2 red respectively. (The quoted number has
- * moved twice, 1,957 / 1 -> 1,958 / 0 -> 1,960 / 0, as unrelated runner-model fixes closed rows the
- * port already answered correctly; the CLAIM is unchanged and has been RE-MEASURED at each move,
- * never re-typed.) They are also invisible to the six pre-existing differentials, each
- * of which compares one LAYER — though `diff:lookup`'s matcher ingress now does see the `und` one,
- * at 66 unexplained rows against 24 before it was added.
- *
- * Every expectation below is MEASURED on the pinned Corretto 21 against
- * `lokalized-java/target/lokalized-3.0.0.jar` — never derived from what this port produces — and
- * every discriminating assertion is paired with a CONTROL that the fix must not move.
- */
+// Focused regressions for JDK language tags, locale ingress and resolver failures.
 
 import assert from "node:assert/strict";
 import { describe, it, test } from "node:test";
@@ -126,64 +111,8 @@ describe("`und` is dropped case-SENSITIVELY, and only as a primary language subt
   });
 });
 
-describe("`throwExceptionFor` validates the attempted locales when it has no cause to rethrow", () => {
-  /**
-   * `DefaultStrings.java:3196-3213` rethrows a retained cause by identity and OTHERWISE constructs a
-   * `MissingTranslationException`, whose constructor (`MissingTranslationException.java:130-166`)
-   * runs the same `requireWellFormed` + duplicate-language-tag loop as `TranslationResult`'s. The
-   * port's `throwForFailure` skipped it, and its own docblock argued the site could not be reached.
-   *
-   * Three things have to line up before the divergence appears, which is why no earlier gate saw it:
-   * a THROWING failure handler, catalogs that cannot answer, and a key present in NO catalog.
-   */
-  const EXHAUSTS = { fr: { Hello: "bonjour" }, nb: { Hello: "B" }, nn: { Hello: "N" } };
-
-  /** @param {Record<string, unknown>} extra */
-  const throwing = (extra = {}) =>
-    createStrings({
-      fallbackLocale: "fr",
-      localeSupplier: () => "fr",
-      localizedStringSupplier: () => (EXHAUSTS),
-      translationFailureHandler: () => ({ action: "throw" }),
-      ...extra,
-    });
-
-  it("refuses a duplicate normalized language tag instead of reporting a missing translation", () => {
-    // MEASURED: java.lang.IllegalArgumentException
-    //   `Attempted locales must not contain duplicate language tag 'en-US-posix'`
-    // The port used to answer `MissingTranslationError: No match for 'Absent' was found for locale
-    // 'en-US-POSIX'.`
-    assert.throws(
-      () => throwing().get("Absent", undefined, { locale: "en-US-x-lvariant-POSIX" }),
-      (/** @type {unknown} */ error) =>
-        error instanceof TypeError &&
-        error.message === "Attempted locales must not contain duplicate language tag 'en-US-posix'",
-    );
-  });
-
-  it("refuses an ill-formed attempted locale on the same path", () => {
-    // NOT decoration beside the row above: this arm is `requireWellFormed`, that one the duplicate
-    // check, and the two are separate loops in the same constructor. Java names the locale with
-    // `Locale#toString` (`ja_JP_jp_#u-ca-japanese`); the port names it by its BCP 47 tag, the one
-    // declared divergence `tools/lookup-diff/` carries.
-    assert.throws(
-      () => throwing().get("Absent", undefined, { locale: "ja-JP-x-lvariant-JP" }),
-      (/** @type {unknown} */ error) =>
-        error instanceof TypeError &&
-        error.message ===
-          "Attempted locale 'ja-JP-u-ca-japanese-x-lvariant-jp' is not a well-formed IETF BCP 47 locale",
-    );
-  });
-
-  it("CONTROL: a RETAINED CAUSE is still rethrown by identity, before any validation", () => {
-    // `:3200-3208` checks the cause FIRST and only then constructs. A port that validated first
-    // would replace the corpus's 25 rethrown-by-identity rows with a refusal, so the ORDER is
-    // asserted rather than assumed — and the lookup locale here carries the very duplicate the row
-    // above proves is refused, so this control fails the moment the two are swapped.
-    //
-    // The retained cause is the CONTEXTUALIZED wrapper, not the application's own error: a phonetic
-    // resolver that throws is wrapped once at the generated-placeholder boundary, and it is the
-    // wrapper that is stored, handed to the handler and rethrown unchanged.
+describe("a throwing failure handler", () => {
+  it("rethrows a retained resolver cause by identity for a legacy variant", () => {
     const sentinel = new Error("resolver refuses");
     const strings = createStrings({
       fallbackLocale: "fr",
@@ -217,18 +146,6 @@ describe("`throwExceptionFor` validates the attempted locales when it has no cau
     );
   });
 
-  it("CONTROL: an ordinary exhausted walk still raises MissingTranslationError", () => {
-    // The refusal must be scoped to chains that actually carry a bad attempted locale. A port that
-    // threw a `TypeError` here would pass both discriminating rows above and break every corpus row
-    // that records a thrown `MissingTranslationException`.
-    assert.throws(
-      () => throwing().get("Absent", undefined, { locale: "en" }),
-      (/** @type {unknown} */ error) =>
-        error instanceof Error &&
-        !(error instanceof TypeError) &&
-        error.message === "No match for 'Absent' was found for locale 'en'.",
-    );
-  });
 });
 
 describe("`jdkLanguageSubtag` models JDK 17+, not the pre-17 storage conversion", () => {

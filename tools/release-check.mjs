@@ -24,7 +24,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -66,67 +66,56 @@ const reports = [];
 let pendingRecord = null;
 const site = mkdtempSync(join(tmpdir(), "lokalized-release-"));
 
-try {
-  /* 1. pack, and install it the way a consumer does */
-  // **`prepack` PRINTS TO STDOUT, SO `--json` IS NOT JSON.** This package's `prepack` runs
-  // `npm run types && npm run build:browser`, and both announce themselves, so the output is npm's
-  // lifecycle banners followed by the array. The JSON is extracted from the end rather than the
-  // whole stream being parsed — the first version parsed it whole and died on "dist/brows"... The
-  // hook is deliberately NOT skipped here: `dist/` and `types/` are what a release ships, and a
-  // rehearsal that packed without them would be rehearsing something else.
-  const packOutput = execFileSync("npm", ["pack", "--json", "--pack-destination", site],
-    { cwd: root, encoding: "utf8" });
-  const asJson = /\[\s*\{[^]*\}\s*\]\s*$/.exec(packOutput);
-  if (!asJson) throw new Error(`npm pack --json printed no JSON array:\n${packOutput.slice(-400)}`);
-  const packed = JSON.parse(asJson[0])[0];
+/** @param {string} cwd @param {string} destination */
+function pack(cwd, destination) {
+  const output = execFileSync("npm", ["pack", "--json", "--pack-destination", destination],
+    { cwd, encoding: "utf8" });
+  // npm versions that print lifecycle banners append the pack report as the final JSON array.
+  const json = /\[\s*\{[^]*\}\s*\]\s*$/.exec(output);
+  if (!json) throw new Error(`npm pack --json printed no JSON array:\n${output.slice(-400)}`);
+  return JSON.parse(json[0])[0];
+}
 
-  /*
-   * REPRODUCIBILITY — the ninth of plan :2769's nine, and the one that had no implementation.
-   *
-   * The property held and NOTHING CHECKED IT: a grep for `reproducib` across tools/, test/,
-   * .github/ and package.json found the word once, in this file's own docblock, quoting the list it
-   * was missing from. That is the shape this project keeps finding — a claim whose only evidence is
-   * the sentence making it.
-   *
-   * PACK A SECOND TIME AND COMPARE. Into a DIFFERENT destination, because comparing a file with
-   * itself is the vacuous version of this check and would pass over a packer that embedded a
-   * timestamp.
-   *
-   * WHAT THIS DOES AND DOES NOT PROVE, since the distinction is the whole value. It proves
-   * same-runtime determinism, which is what a release gate can enforce on the machine it runs on.
-   * It does NOT prove reproducibility ACROSS runtimes — M-R-PLAN:47 names that as the narrower real
-   * question. That was MEASURED separately on 2026-09-22 across five installed runtimes (node
-   * 20.20.2, 22.14.0, 24.10.0, 24.18.0, 24.20.0, spanning npm 10.8.2 to 11.19.0): all five produced
-   * `cdd4a368…`, 1,915,922 bytes. It holds; it is recorded in M-R-STATUS.md; and it is not asserted
-   * here, because a gate cannot install four other runtimes and this one must not imply it did.
-   */
-  {
-    const again = join(site, "repro");
-    mkdirSync(again, { recursive: true });
-    const secondOutput = execFileSync("npm", ["pack", "--json", "--pack-destination", again],
-      { cwd: root, encoding: "utf8" });
-    const secondJson = /\[\s*\{[^]*\}\s*\]\s*$/.exec(secondOutput);
-    if (!secondJson) throw new Error("the second `npm pack --json` printed no JSON array");
-    const secondName = JSON.parse(secondJson[0])[0].filename;
-    const first = join(site, packed.filename);
-    const second = join(again, secondName);
-    if (first === second) throw new Error("the reproducibility check packed to the same path twice, so it compares a file with itself");
-    const digest = (/** @type {string} */ path) => createHash("sha256").update(readFileSync(path)).digest("hex");
-    const [a, b] = [digest(first), digest(second)];
-    if (a !== b)
-      problems.push(`\`npm pack\` is not reproducible on this runtime: two consecutive packs of an ` +
-        `unchanged tree differ (${a.slice(0, 12)} vs ${b.slice(0, 12)}). Plan :2769 requires release ` +
-        "verification to check reproducibility, and a release whose bytes depend on when it was built " +
-        "cannot be verified by anyone else.");
-    else console.log(`  reproducible: two packs of an unchanged tree agree, sha256 ${a.slice(0, 12)}`);
+/** @param {string} cwd */
+function packReproducibly(cwd) {
+  const first = pack(cwd, site);
+  const second = pack(cwd, join(site, "repro"));
+  const bytes = readFileSync(join(site, first.filename));
+  if (second.filename !== first.filename || !bytes.equals(readFileSync(join(site, "repro", second.filename))))
+    throw new Error(`Two consecutive packs of ${first.name} produced different tarballs`);
+  console.log(`  reproducible: ${first.filename}, sha256 ${createHash("sha256").update(bytes).digest("hex")}`);
+  return first;
+}
+
+/** @param {string} name @param {string} filename */
+function installInCleanApp(name, filename) {
+  const app = join(site, name);
+  mkdirSync(app);
+  writeFileSync(join(app, "package.json"), JSON.stringify({ private: true, type: "module" }));
+  execFileSync("npm", ["install", "--silent", "--no-audit", "--no-fund", join(site, filename)], { cwd: app });
+  return app;
+}
+
+try {
+  mkdirSync(join(site, "repro"));
+  const packed = packReproducibly(root);
+  const compiler = packReproducibly(join(root, "packages/compiler"));
+  if (compiler.name !== "lokalized-compiler" || compiler.version !== packed.version)
+    throw new Error(`Unexpected companion package ${compiler.name}@${compiler.version} for ${packed.name}@${packed.version}`);
+  const sdkOnly = installInCleanApp("sdk-only", packed.filename);
+  for (const path of ["esbuild", "lokalized-compiler", ".bin/lokalized", "lokalized/compiler"]) {
+    if (existsSync(join(sdkOnly, "node_modules", path)))
+      throw new Error(`SDK-only installation unexpectedly installed ${path}`);
   }
-  const app = join(site, "app");
-  mkdirSync(app, { recursive: true });
-  writeFileSync(join(app, "package.json"), JSON.stringify({
-    name: "release-rehearsal", version: "1.0.0", type: "module",
-    dependencies: { lokalized: `file:${join(site, packed.filename)}` },
-  }), "utf8");
-  execFileSync("npm", ["install", "--no-audit", "--no-fund", "--silent"], { cwd: app, encoding: "utf8" });
+  const app = installInCleanApp("app", compiler.filename);
+  if (existsSync(join(app, "node_modules/lokalized")))
+    throw new Error("The compiler-only installation unexpectedly installed the SDK");
+  for (const installedPackage of [join(sdkOnly, "node_modules/lokalized"), join(app, "node_modules/lokalized-compiler")]) {
+    for (const notice of ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"]) {
+      if (!readFileSync(join(installedPackage, notice)).equals(readFileSync(join(root, notice))))
+        throw new Error(`${installedPackage}/${notice} differs from its source`);
+    }
+  }
 
   // Exercise npm's installed binary and the browser module it generated from the consumer's files.
   const catalogs = join(app, "catalogs");
@@ -138,7 +127,8 @@ try {
   const compiledGreeting = execFileSync(process.execPath, ["--input-type=module", "-e",
     'import assert from "node:assert/strict";\n' +
     'import { loadStrings } from "./browser-strings/strings.js";\n' +
-    'const strict = await loadStrings("fr", { strict: true });\n' +
+    'import { chooseLocale } from "./browser-strings/choose-locale.js";\n' +
+    'const strict = await loadStrings(chooseLocale(["de", "fr-CH"]), { strict: true });\n' +
     'const soft = await loadStrings("fr");\n' +
     'assert.equal(soft.get("NextStep", undefined, { strict: true }), "Continue");\n' +
     'assert.equal(strict.get("Hello, {{name}}", { name: "Ada" }, { strict: false }), "Hello, Ada");\n' +
@@ -161,9 +151,10 @@ try {
     import assert from "node:assert/strict";
     import { loadStrings as loadFlow } from "./named/flow/strings.js";
     import { loadStrings as loadGreeting } from "./named/greeting/strings.js";
+    import { chooseLocale } from "./named/greeting/choose-locale.js";
     const flow = await loadFlow("fr", { strict: true });
     assert.equal(flow.get("NextStep"), "Continue");
-    const greeting = await loadGreeting("fr", { strict: true });
+    const greeting = await loadGreeting(chooseLocale(["fr-CH"]), { strict: true });
     assert.equal(greeting.get("Welcome", { name: "Ada" }), "Bonjour, Ada");
     assert.throws(() => greeting.get("NextStep"), { code: "MISSING_TRANSLATION" });
   `], { cwd: app });
@@ -203,6 +194,9 @@ try {
     problems.push("the installed compiler did not report the modified index.html as stale");
   if (readFileSync(join(booksPage, "index.html"), "utf8") !== editedPage)
     problems.push("the installed compiler overwrote the modified page in --check mode");
+
+  // Now exercise an app consuming both published packages together.
+  execFileSync("npm", ["install", "--no-audit", "--no-fund", "--silent", join(site, packed.filename)], { cwd: app });
 
   /* 2. every documented import, from the installed copy, actually running */
   const specifiers = Object.keys(pkg.exports)
@@ -245,7 +239,8 @@ try {
   }), "utf8");
   writeFileSync(join(app, "consumer.ts"),
     `import { loadStrings as loadGreeting, type TypedStrings, type MessageInputs, type MessageKey, type SupportedLocale } from "./named/greeting/strings.js";\n` +
-    `const french: SupportedLocale = "fr";\n` +
+    `import { chooseLocale } from "./named/greeting/choose-locale.js";\n` +
+    `const french: SupportedLocale = chooseLocale(["fr-CH"] as const);\n` +
     `const typedGreeting: TypedStrings = await loadGreeting(french);\n` +
     `const welcome: MessageKey = "Welcome";\n` +
     `const welcomeInputs: MessageInputs[typeof welcome] = { name: "Ada" };\n` +
@@ -459,6 +454,7 @@ try {
     problems.push("the scan for React and Node built-ins ran over almost no files");
 
   console.log(`release rehearsal — ${packed.filename}, ${packed.size} bytes packed, ${files.length} files`);
+  console.log(`  companion: ${compiler.filename}, ${compiler.size} bytes packed, ${compiler.files.length} files`);
   console.log(`  installed and imported ${specifiers.length} documented specifier(s); rendered ${JSON.stringify(esm.rendered)}`);
   console.log(`  require() answered ${cjs}; TypeScript resolved against the installed copy`);
   console.log(`  browser rehearsal recorded: ${record.browser.entries.length} entries, ` +
@@ -477,4 +473,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 if (pendingRecord !== null) writeFileSync(join(root, "measurements/release-rehearsal.json"), pendingRecord);
-console.log("the packed package installs, imports, typechecks and renders as a consumer receives it.");
+console.log("the packed SDK and compiler install separately and work together in a consumer app.");

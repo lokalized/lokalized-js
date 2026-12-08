@@ -1,4 +1,4 @@
-# PUBLISHING `lokalized` TO npm VIA TRUSTED PUBLISHING (OIDC) — no long-lived token anywhere.
+# PUBLISHING `lokalized` AND `lokalized-compiler` TO npm VIA TRUSTED PUBLISHING (OIDC) — no long-lived token anywhere.
 #
 # **WHY OIDC RATHER THAN AN NPM_TOKEN SECRET.** A publish token stored in repository secrets is a
 # standing credential: anyone who can run a workflow, or who reads it out of a compromised action,
@@ -65,11 +65,20 @@ on:
   # types the version and the digest they verified.
   workflow_dispatch:
     inputs:
+      package:
+        description: "npm package to publish from this release."
+        type: choice
+        required: true
+        default: lokalized
+        options: [lokalized, lokalized-compiler]
       version:
         description: "Version to publish. Must equal package.json's, exactly."
         required: true
       sha256:
         description: "sha256 of the tarball you verified locally (sha256sum, or shasum -a 256 on macOS)."
+        required: true
+      java_commit:
+        description: "Full commit SHA of the Java 3.1.3 release used for the cross-runtime check."
         required: true
       tag:
         description: "npm dist-tag. `next` for a release candidate; `latest` only for a stable release."
@@ -80,6 +89,9 @@ on:
 # later cannot inherit the ability to mint a publish credential; the one job that needs it asks.
 permissions:
   contents: read
+
+env:
+  NPM_PACKAGE: ${{ inputs.package }}
 
 jobs:
   # ---------------------------------------------------------------------------------------------
@@ -113,7 +125,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lokalized/lokalized-spec
-          ref: 465fe794f0be3510984f73b34f020d7403510f48
+          ref: 236f6edca8077093faa7c4b85b776a253792fbb9
           path: lokalized-spec
           fetch-depth: 1
           token: ${{ secrets.SPEC_REPO_TOKEN || github.token }}
@@ -121,6 +133,27 @@ jobs:
 
       - name: Verify the corpus checkout carries what the gates read
         run: node tools/check-spec-checkout.mjs
+
+      - name: Validate the Java release commit
+        env:
+          JAVA_COMMIT: ${{ inputs.java_commit }}
+        run: '[[ "$JAVA_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+
+      - name: Check out the Java release candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lokalized/lokalized-java
+          ref: ${{ inputs.java_commit }}
+          path: java-candidate
+          persist-credentials: false
+
+      - name: Check out the historical Java oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lokalized/lokalized-java
+          ref: 63b63e47c982f7a87873c52ac2289cc0392f3329
+          path: lokalized-java
+          persist-credentials: false
 
       # NO `registry-url:`. That input exists only to make setup-node write an `.npmrc` carrying
       # `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}` and point NPM_CONFIG_USERCONFIG at it.
@@ -146,11 +179,30 @@ jobs:
       - name: verify
         run: npm run verify
 
+      - name: Compare the Java and JS candidates on JDK 21
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export LOKALIZED_ORACLE_JDK="$JAVA_HOME"
+          export LOKALIZED_CANDIDATE_JAVA_DIR="$GITHUB_WORKSPACE/java-candidate"
+          export LOKALIZED_JAVA_DIR="$GITHUB_WORKSPACE/lokalized-java"
+          mvn --batch-mode --no-transfer-progress -f "$LOKALIZED_JAVA_DIR/pom.xml" -DskipTests package
+          mvn --batch-mode --no-transfer-progress -f "$LOKALIZED_CANDIDATE_JAVA_DIR/pom.xml" verify
+          npm run check:release-pair
+
       - name: The requested version must be the one in package.json
         env:
           ASKED: ${{ inputs.version }}
           DISPATCHED_REF: ${{ github.ref_name }}
         run: |
+          case "$NPM_PACKAGE" in
+            lokalized) directory=. ;;
+            lokalized-compiler) directory=./packages/compiler ;;
+            *) echo "::error::Unknown package"; exit 1 ;;
+          esac
+          echo "NPM_PACKAGE_DIR=$directory" >> "$GITHUB_ENV"
+          cd "$directory"
+          [ "$(node -p "require('./package.json').name")" = "$NPM_PACKAGE" ]
           declared=$(node -p "require('./package.json').version")
           echo "package.json says $declared; the request says $ASKED"
           if [ "$declared" != "$ASKED" ]; then
@@ -169,18 +221,18 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set +e
-          out=$(npm view "lokalized@$VERSION" version 2>&1); rc=$?
+          out=$(npm view "$NPM_PACKAGE@$VERSION" version 2>&1); rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then
-            echo "::error::lokalized@$VERSION is already published; npm versions are immutable"
+            echo "::error::$NPM_PACKAGE@$VERSION is already published; npm versions are immutable"
             exit 1
           fi
           case "$out" in
             *E404*|*"is not in this registry"*)
-              echo "lokalized@$VERSION is not on the registry" ;;
+              echo "$NPM_PACKAGE@$VERSION is not on the registry" ;;
             *)
               echo "$out"
-              echo "::error::could not determine whether lokalized@$VERSION exists; refusing to publish on an unanswered question"
+              echo "::error::could not determine whether $NPM_PACKAGE@$VERSION exists; refusing to publish on an unanswered question"
               exit 1 ;;
           esac
 
@@ -189,19 +241,14 @@ jobs:
           VERSION: ${{ inputs.version }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
-          # `sha256sum` and `shasum -a 256` — the two commands this input's own description names —
-          # print `<digest>  <filename>`, so a pasted line arrives with a trailing filename. Take the
-          # first field and refuse anything that is not 64 hex characters, because the alternative is
-          # a digest mismatch that reads like a reproducibility failure rather than a typo.
-          EXPECTED=$(printf '%s' "$EXPECTED" | awk '{print $1}')
-          case "$EXPECTED" in
-            [0-9a-fA-F]*) [ ${#EXPECTED} -eq 64 ] || { echo "::error::sha256 input is ${#EXPECTED} characters, not 64"; exit 1; } ;;
-            *) echo "::error::sha256 input does not look like a digest: $EXPECTED"; exit 1 ;;
-          esac
-          npm pack --pack-destination . --silent
+          if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Paste the 64-character lowercase SHA-256 digest"
+            exit 1
+          fi
+          npm pack "$NPM_PACKAGE_DIR" --pack-destination . --silent
           # `sha256sum` is coreutils and always present on a Linux runner; `shasum` is perl's and is
           # the macOS habit this was first written with.
-          built=$(sha256sum "lokalized-$VERSION.tgz" | cut -d' ' -f1)
+          built=$(sha256sum "$NPM_PACKAGE-$VERSION.tgz" | cut -d' ' -f1)
           echo "built    $built"
           echo "expected $EXPECTED"
           if [ "$built" != "$EXPECTED" ]; then
@@ -214,7 +261,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: tarball
-          path: lokalized-js/lokalized-${{ inputs.version }}.tgz
+          path: lokalized-js/${{ inputs.package }}-${{ inputs.version }}.tgz
           if-no-files-found: error
           retention-days: 1
 
@@ -268,7 +315,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           EXPECTED: ${{ inputs.sha256 }}
         run: |
-          got=$(sha256sum "lokalized-$VERSION.tgz" | cut -d' ' -f1)
+          got=$(sha256sum "$NPM_PACKAGE-$VERSION.tgz" | cut -d' ' -f1)
           echo "downloaded $got"
           echo "expected   $EXPECTED"
           if [ "$got" != "$EXPECTED" ]; then
@@ -312,7 +359,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           TAG: ${{ inputs.tag }}
-        run: npm publish "lokalized-$VERSION.tgz" --tag "$TAG" --provenance --access public
+        run: npm publish "$NPM_PACKAGE-$VERSION.tgz" --tag "$TAG" --provenance --access public
 
   # ---------------------------------------------------------------------------------------------
   # REPORT. What the registry says once the publish has landed, and a red run if the version
@@ -351,7 +398,7 @@ jobs:
         run: |
           deadline=$((SECONDS + 600))
           while :; do
-            npm view "lokalized@$VERSION" --json --fetch-retries=0 >"$RUNNER_TEMP/view.json" 2>"$RUNNER_TEMP/view.err" || true
+            npm view "$NPM_PACKAGE@$VERSION" --json --fetch-retries=0 >"$RUNNER_TEMP/view.json" 2>"$RUNNER_TEMP/view.err" || true
             # What the registry answered: 0 the version with an attestation, 2 the version without
             # one, 3 no such version yet (npm's --json E404), anything else no usable answer (a
             # network error or a 5xx). Only 2 may be reported as a missing attestation.
@@ -360,7 +407,7 @@ jobs:
               let d;
               try { d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch { process.exit(4); }
               if (d.error?.code === "E404") process.exit(3);
-              if (d.error || d.version !== process.env.VERSION) process.exit(4);
+              if (d.error || d.name !== process.env.NPM_PACKAGE || d.version !== process.env.VERSION) process.exit(4);
               console.log(`version ${d.version}, dist-tags ${JSON.stringify(d["dist-tags"])}`);
               if (!d.dist?.attestations) process.exit(2);
               console.log(JSON.stringify(d.dist.attestations, null, 2));
@@ -368,16 +415,16 @@ jobs:
             [ "$answer" -eq 0 ] && exit 0
             if [ "$SECONDS" -ge "$deadline" ]; then
               case "$answer" in
-                2) echo "::error::published, but the registry records NO provenance attestation for lokalized@$VERSION. The version is immutable; investigate before the next release." ;;
-                3) echo "::error::the publish job succeeded, but at the ten-minute deadline the registry still did not show lokalized@$VERSION. Do NOT re-run the publish job (versions are immutable); once https://www.npmjs.com/package/lokalized?activeTab=versions lists it, re-run this report job alone." ;;
+                2) echo "::error::published, but the registry records NO provenance attestation for $NPM_PACKAGE@$VERSION. The version is immutable; investigate before the next release." ;;
+                3) echo "::error::the publish job succeeded, but at the ten-minute deadline the registry still did not show $NPM_PACKAGE@$VERSION. Do NOT re-run the publish job (versions are immutable); once https://www.npmjs.com/package/$NPM_PACKAGE?activeTab=versions lists it, re-run this report job alone." ;;
                 *) cat "$RUNNER_TEMP/view.err"
-                   echo "::error::the last read at the ten-minute deadline got no usable answer about lokalized@$VERSION (its error is above). The publish job succeeded; do NOT re-run it. Re-run this report job alone once the registry answers." ;;
+                   echo "::error::the last read at the ten-minute deadline got no usable answer about $NPM_PACKAGE@$VERSION (its error is above). The publish job succeeded; do NOT re-run it. Re-run this report job alone once the registry answers." ;;
               esac
               exit 1
             fi
             case "$answer" in
-              2) echo "lokalized@$VERSION is visible but carries no attestation yet; checking again in 30 seconds" ;;
-              3) echo "lokalized@$VERSION is not visible on the registry yet; checking again in 30 seconds" ;;
+              2) echo "$NPM_PACKAGE@$VERSION is visible but carries no attestation yet; checking again in 30 seconds" ;;
+              3) echo "$NPM_PACKAGE@$VERSION is not visible on the registry yet; checking again in 30 seconds" ;;
               *) echo "no usable answer from the registry; checking again in 30 seconds" ;;
             esac
             sleep 30

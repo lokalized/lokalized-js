@@ -136,11 +136,7 @@ async function main() {
   try {
     return options.command === "lint" ? await lint(options) : await compile(options);
   } catch (error) {
-    if (options.command === "compile" && error.code === "ERR_MODULE_NOT_FOUND" && error.message.includes("Cannot find package 'esbuild'")) {
-      console.error("lokalized compile requires esbuild. Run npm install --include=optional to install the compiler dependency.");
-    } else {
-      console.error(`lokalized ${options.command}: ${error.message}`);
-    }
+    console.error(`lokalized ${options.command}: ${error.message}`);
     return 1;
   }
 }
